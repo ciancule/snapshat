@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Answer to Your Snapshat Ask</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a fake app-store "sales pitch" card in loud ghost-yellow, with the fine print hidden underneath. One reason per day. */
+:root {
+  --yellow: #fffc00;
+  --ink: #111111;
+  --paper: #ffffff;
+  --red: #ff3b5c;
+  --soft: #f4f1e6;
+  --mint: #2fd28a;
+  --display: "Bagel Fat One", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { background: var(--yellow); }
+body { margin: 0; min-height: 100%; background: var(--yellow); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+h1, h2 { font-family: var(--display); font-weight: 400; margin: 0; line-height: 1.02; text-wrap: balance; }
+.wrap { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+:focus-visible { outline: 4px solid var(--ink); outline-offset: 3px; }
+
+header { padding: 32px 0 10px; text-align: center; }
+.from { display: inline-block; background: var(--ink); color: var(--yellow); font-weight: 800; border-radius: 99px; padding: 4px 14px; font-size: .9rem; transform: rotate(-2deg); }
+h1 { font-size: clamp(2.4rem, 9vw, 4.6rem); margin-top: 14px; }
+h1 .dots { color: var(--red); }
+.tag { max-width: 36ch; margin: 12px auto 0; font-weight: 600; }
+
+.top { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 18px 0 22px; font-weight: 800; font-size: .92rem; }
+.pill { background: var(--paper); border: 3px solid var(--ink); border-radius: 99px; padding: 4px 14px; font-variant-numeric: tabular-nums; }
+.pill button { all: unset; cursor: pointer; }
+
+.card { background: var(--paper); border: 4px solid var(--ink); border-radius: 26px; box-shadow: 10px 10px 0 var(--ink); overflow: hidden; }
+.card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 16px 22px; border-bottom: 4px solid var(--ink); background: var(--soft); }
+.num { font-family: var(--display); font-size: 1.35rem; }
+.cat { font-weight: 800; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; background: var(--ink); color: var(--yellow); padding: 3px 10px; border-radius: 99px; }
+.card-body { padding: 24px 22px 24px; }
+.claim { font-family: var(--display); font-size: clamp(1.8rem, 6vw, 2.8rem); line-height: 1.08; text-wrap: balance; }
+.stars { color: #e0a800; letter-spacing: 3px; font-size: 1.1rem; margin-top: 10px; }
+.fine { margin-top: 20px; border: 3px dashed var(--ink); border-radius: 16px; padding: 14px 16px; background: #fff6f7; }
+.fine[hidden] { display: none; }
+.fine .lbl { font-weight: 800; font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: var(--red); }
+.fine p { margin: 4px 0 0; font-weight: 800; font-size: clamp(1.25rem, 4.2vw, 1.65rem); line-height: 1.25; text-wrap: balance; }
+.fine.pop { animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
+@keyframes pop { from { transform: scale(.6) rotate(-3deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.btn { font-family: var(--display); font-size: 1.15rem; cursor: pointer; background: var(--red); color: #fff; border: 3px solid var(--ink); border-radius: 14px; padding: 12px 22px; box-shadow: 5px 5px 0 var(--ink); transition: transform .1s, box-shadow .1s; }
+.btn:hover { transform: translate(-2px,-2px); box-shadow: 7px 7px 0 var(--ink); }
+.btn:active { transform: translate(3px,3px); box-shadow: 2px 2px 0 var(--ink); }
+.btn.alt { background: var(--paper); color: var(--ink); font-size: .95rem; padding: 8px 14px; box-shadow: 3px 3px 0 var(--ink); }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+.copied { font-weight: 800; }
+
+.vote { margin-top: 20px; padding-top: 16px; border-top: 3px solid var(--soft); }
+.vote p { margin: 0 0 10px; font-weight: 800; }
+.opts { display: flex; gap: 10px; flex-wrap: wrap; }
+.opts button { font: inherit; font-weight: 800; cursor: pointer; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 12px; padding: 8px 14px; }
+.opts button[aria-pressed="true"] { background: var(--mint); }
+.reaction { margin: 10px 0 0; font-weight: 600; min-height: 1.5em; }
+
+.closed { text-align: center; margin: 30px 0 0; font-weight: 800; }
+.closed .big { display: block; font-family: var(--display); font-weight: 400; font-size: clamp(1.5rem, 6vw, 2.2rem); font-variant-numeric: tabular-nums; margin-top: 4px; }
+.closed small { display: block; font-weight: 600; margin-top: 4px; }
+
+.bm { margin-top: 44px; background: var(--paper); border: 4px solid var(--ink); border-radius: 22px; padding: 22px; }
+.bm h2 { font-size: clamp(1.7rem, 6vw, 2.3rem); }
+.bm > p { margin: 8px 0 14px; }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.tabs button { font: inherit; font-weight: 800; cursor: pointer; border-radius: 99px; padding: 6px 16px; border: 3px solid var(--ink); background: var(--paper); color: var(--ink); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--yellow); }
+ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 12px; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; }
+ol.steps li::before { content: counter(s); font-family: var(--display); background: var(--yellow); border: 3px solid var(--ink); width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 1.05rem; }
+.key { display: inline-block; background: var(--ink); color: var(--yellow); font-weight: 800; border-radius: 8px; padding: 0 8px; white-space: nowrap; }
+.note { margin: 14px 0 0; font-size: .95rem; }
+
+footer { text-align: center; padding: 36px 0 52px; font-weight: 600; }
+.app { white-space: nowrap; }
+.app .s { display: inline-block; color: var(--red); font-size: 1.35em; line-height: 0; padding: 0 .03em; text-shadow: 2px 2px 0 var(--ink); transform: rotate(-10deg); animation: wiggle 2.4s ease-in-out infinite; }
+@keyframes wiggle { 0%, 100% { transform: rotate(-10deg) scale(1); } 50% { transform: rotate(8deg) scale(1.12); } }
+canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+
+@media (max-width: 520px) {
+  .card { box-shadow: 6px 6px 0 var(--ink); }
+  .card-body { padding: 20px 16px; }
+  .card-top { padding: 12px 16px; }
+  .bm { padding: 18px 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .fine.pop, .app .s { animation: none; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<header class="wrap">
+  <span class="from">A message from Dad</span>
+  <h1 id="title"><span id="titleText">Answer to your <span class="app">Snap<span class="s">s</span>hat</span> ask</span><span class="dots">...</span></h1>
+  <p class="tag" id="tag"></p>
+</header>
+
+<main class="wrap">
+  <div class="top">
+    <span class="pill" id="dateTag"></span>
+    <span class="pill" id="streak"></span>
+    <span class="pill"><button id="mute" type="button" aria-pressed="false">Sound: on</button></span>
+  </div>
+
+  <article class="card" aria-labelledby="claim">
+    <div class="card-top">
+      <span class="num" id="num"></span>
+      <span class="cat" id="cat"></span>
+    </div>
+    <div class="card-body">
+      <div class="claim" id="claim"></div>
+      <div class="stars" aria-hidden="true">★★★★★</div>
+      <div class="fine" id="fine" hidden>
+        <div class="lbl">The fine print</div>
+        <p id="twist" aria-live="polite"></p>
+      </div>
+      <div class="row">
+        <button class="btn" id="reveal" type="button">Read the fine print</button>
+        <button class="btn alt" id="copy" type="button" hidden>Copy this reason</button>
+        <span class="copied" id="copied" aria-live="polite"></span>
+      </div>
+      <div class="vote" id="vote" hidden>
+        <p>Convinced yet?</p>
+        <div class="opts" role="group" aria-label="How convinced are you?">
+          <button type="button" data-r="want" aria-pressed="false">Still want it</button>
+          <button type="button" data-r="hmm" aria-pressed="false">Hmm...</button>
+          <button type="button" data-r="fair" aria-pressed="false">Okay, fair point</button>
+        </div>
+        <p class="reaction" id="reaction" aria-live="polite"></p>
+      </div>
+    </div>
+  </article>
+
+  <p class="closed">
+    <span id="closedText"></span>
+    <span class="big" id="countdown"></span>
+    <small>One reason a day. Dad's rules.</small>
+  </p>
+
+  <section class="bm" aria-labelledby="bmTitle">
+    <h2 id="bmTitle">Bookmark me</h2>
+    <p>Put this on your home screen so tomorrow's reason is one tap away.</p>
+    <div class="tabs" role="tablist" aria-label="Choose your phone">
+      <button type="button" role="tab" id="tab-ios" aria-controls="panel-ios" aria-selected="true">iPhone</button>
+      <button type="button" role="tab" id="tab-android" aria-controls="panel-android" aria-selected="false">Android</button>
+    </div>
+    <div role="tabpanel" id="panel-ios" aria-labelledby="tab-ios">
+      <ol class="steps">
+        <li><span>Open this page in <b>Safari</b>.</span></li>
+        <li><span>Tap the <span class="key">•••</span> button next to the address bar, then tap <span class="key">Share</span>. On older iPhones, tap the Share button (a square with an arrow pointing up) at the bottom.</span></li>
+        <li><span>Scroll down and tap <span class="key">Add to Home Screen</span>.</span></li>
+        <li><span>If you see <b>Open as Web App</b>, switch it off so it opens in Safari like a normal bookmark.</span></li>
+        <li><span>Name it "Dad's Answer" and tap <span class="key">Add</span>. Done.</span></li>
+      </ol>
+    </div>
+    <div role="tabpanel" id="panel-android" aria-labelledby="tab-android" hidden>
+      <ol class="steps">
+        <li><span>Open this page in <b>Chrome</b>.</span></li>
+        <li><span>Tap the <span class="key">⋮</span> menu in the top-right corner.</span></li>
+        <li><span>Tap <span class="key">Add to home screen</span>. On some phones it's called <b>Install</b> or sits under <b>Add to…</b>.</span></li>
+        <li><span>If it asks, choose <span class="key">Create shortcut</span>.</span></li>
+        <li><span>Name it "Dad's Answer" and tap <span class="key">Add</span>. Done.</span></li>
+      </ol>
+    </div>
+    <p class="note">Opened this from another app's mini-browser? Tap its menu and choose "Open in browser" first, then follow the steps.</p>
+  </section>
+</main>
+
+<footer class="wrap">Made with love and zero filters.</footer>
+
+<script>
+/* App name used everywhere on the page. Change to "Snapchat" here if you prefer. */
+var APP = "Snapshat";
+/* The day Reason #1 appears. */
+var START = new Date(2026, 10, 27);
+
+var REASONS = [
+["Streaks","You'll have a 400-day streak!","With someone you've never actually talked to."],
+["Streaks","Streaks teach responsibility.","You'll never forget to send a blurry picture of your ceiling. Ever."],
+["Streaks","You'll finally have a daily routine.","Wake up. Panic about streaks. Go to school."],
+["Streaks","Streaks are a great way to stay in touch.","\"In touch\" means a photo of your knee. Every day."],
+["Streaks","You'll get a cute fire emoji!","And a tiny hourglass that shows up to threaten you."],
+["Streaks","You'll learn to work under pressure.","The pressure is an hourglass emoji at 11:58 p.m."],
+["Streaks","You can keep 30 streaks going at once.","That's 30 pictures of the floor. Every. Single. Day."],
+["Streaks","Streaks last forever!","Unless you forget one day. Then they're gone forever."],
+["Streaks","You can pay to get a lost streak back.","Yes. You can now buy friendship. With my money."],
+["Streaks","You'll have friends who never forget you.","They just never send anything except a picture of their wall."],
+["Streaks","A streak is like a pet!","Except you can't pet it, it never learns tricks, and it dies if you go camping."],
+["Streaks","You'll have something to do on vacation.","Hunt for Wi-Fi so your streaks don't die. Who needs the beach?"],
+["Streaks","A 1,000-day streak is a big deal.","It's also 1,000 pictures of your ceiling sent to a kid from 4th grade."],
+["Streaks","Streaks show how loyal you are.","To an app."],
+["Streaks","You'll build amazing habits.","Like checking your phone before you open your eyes."],
+["Streaks","You'll never be bored.","You'll be way too busy keeping 14 streaks alive."],
+["Streaks","You'll get really fast at taking pictures.","Of nothing. Mostly nothing."],
+["Streaks","Streaks are so much fun!","Said nobody at 11:59 p.m. with 2% battery."],
+["Streaks","You can have a streak with your best friend.","Who sits right next to you. You'll still send her a picture of the floor."],
+["Streaks","Streak snaps don't have to be good.","That's the problem. They're never good."],
+["Streaks","Your streaks will be with you through everything.","Dinner. Bedtime. Family movie night. Everything."],
+["Streaks","Losing a streak teaches you about loss.","We could also just watch a sad movie. It's cheaper."],
+["Streaks","Streaks prove you're still alive.","A text that says \"hi\" works too. I've tested it."],
+["Streaks","The hourglass emoji is very motivating.","So is a fire alarm."],
+["Streaks","You'll keep streaks with friends from camp.","You'll never see them again. But the floor pictures will continue."],
+["Streaks","Streaks make you feel important.","Until you realize the app made the streak, not your friend."],
+["Streaks","You'll become a streak expert.","Not a math expert. Not a piano expert. A streak expert."],
+["Streaks","You can take a break from streaks anytime.","Just kidding. You can't. That's the whole point."],
+["Streaks","Your streak number will be huge.","Your homework pile will be bigger."],
+["Streaks","Streaks never sleep.","Which means you won't either."],
+["Snap Map","Snap Map shows you where all your friends are.","And shows 400 people where you are. Fair trade?"],
+["Snap Map","You'll never feel lost again.","Because everyone will always know exactly where you are."],
+["Snap Map","Snap Map lets you see what friends are up to.","Like that party you weren't invited to. Live!"],
+["Snap Map","Snap Map has cute little Bitmojis!","Standing on top of your house. So everyone knows which house."],
+["Snap Map","You can turn on Ghost Mode to hide.","Hiding from your friends inside an app made for seeing your friends. Great plan."],
+["Snap Map","Snap Map shows your Bitmoji sleeping.","So the whole town knows you're in bed at 2 p.m. on a Saturday."],
+["Snap Map","You'll always know where the fun is.","The map says it's a parking lot. It's always a parking lot."],
+["Snap Map","Snap Map puts you in a car when you're moving.","Now your whole class thinks I'm your race car driver."],
+["Snap Map","It's like a video game map!","Except everyone else is on a better level than you."],
+["Snap Map","You can see your friends at the mall.","While you sit at home wondering why nobody asked you."],
+["Snap Map","You'll know when friends are close by.","You'll still text them instead of saying hi."],
+["Snap Map","Snap Map has a heat map of exciting places.","Exciting places include: a gas station."],
+["Snap Map","You can share your location with your friends.","Your friends won't even share their fries."],
+["Snap Map","Snap Map helps you plan meetups.","You'll plan 40. You'll go to zero."],
+["Snap Map","Your Bitmoji gets to travel.","She goes to the beach, the mall and the park. You go to algebra."],
+["Snap Map","Everyone can see you at the dentist.","Your Bitmoji, sitting at the dentist. That's your brand now."],
+["Snap Map","You can see who's at the movies.","Without you. In real time."],
+["Snap Map","Snap Map shows who's awake at 1 a.m.","Guess who else can see that? Me. I can see that."],
+["Snap Map","You'll know where your friends live.","And they'll know where you live. And their cousins. And their cousins' friends."],
+["Snap Map","Snap Map makes the world feel small.","Small enough to fit on a screen you stare at all day."],
+["Filters","Filters make you look amazing!","So amazing you won't recognize your own face anymore."],
+["Filters","You can turn into a dog!","Or you could pet a real dog. For free. They love that."],
+["Filters","The baby filter is so cute.","You were a baby once. I have 4,000 photos. No app needed."],
+["Filters","The old-age filter shows you at 80.","Spoiler: still on {APP}."],
+["Filters","Filters can make your skin perfect.","Your skin is already perfect. You're 13. Next."],
+["Filters","You can put a flower crown on your head.","You can also make one out of real flowers. Outside. In the sun."],
+["Filters","You can swap faces with your friends.","Then nobody looks like themselves. Very confusing."],
+["Filters","Filters make everyone look the same.","Like a school uniform, but for faces."],
+["Filters","There's a filter that turns you into a vegetable.","Finally, the app shows what it does to your brain."],
+["Filters","You can turn into a dancing hot dog.","Okay. That one is actually pretty good. Still no."],
+["Filters","There's a filter that makes you sound like a robot.","That's how you'll sound after six hours on the app anyway."],
+["Filters","You'll find the perfect filter.","After trying 200 of them. For a snap that lasts three seconds."],
+["Filters","Filters make selfies fun.","Taking 47 selfies to send one is not fun. That's a job."],
+["Filters","You can look like a cartoon!","Cartoons can't do homework. Trust me, I've asked."],
+["Filters","Filters add sparkles to everything.","Except your report card. I checked. The grades are still there."],
+["Filters","Filters give you puppy ears.","Real puppies have puppy ears. They're cuter in person."],
+["Filters","You can make your eyes huge.","You'll look like an alien who's very surprised about something."],
+["Filters","Filters change every week.","So does the face you think you're supposed to have. Your real one is great."],
+["Filters","There's a filter that makes you look older.","By Thursday you'll want to look younger again."],
+["Filters","Filters are free.","They only cost you your real face. Totally fine."],
+["Filters","You can put rainbows on everything.","Or look at a real rainbow. They're in the sky. Free."],
+["Filters","Filters fix bad hair days.","So does a hat. Hats don't track you."],
+["Filters","You can make funny faces with filters.","You already make funny faces. I've seen them. Very talented."],
+["Filters","You'll find out what you look like as a cat.","I can tell you right now: confused."],
+["Filters","The beauty filter makes you look flawless.","Flawless is boring. Freckles are cool. Real faces are cool."],
+["Filters","Filters would make school pictures better.","School pictures don't have filters. You get one face. It's a good one."],
+["Filters","You can turn your nose into a strawberry.","Truly the greatest invention since the wheel."],
+["Filters","There are millions of filters!","And only one brain. Choose wisely."],
+["Filters","The face-swap filter can put your face on a cat.","The cat has never looked so disappointed."],
+["Filters","Filters help you hide a zit.","Everybody gets zits. Nobody remembers your zit. Everybody remembers the dog ears."],
+["Chat","Messages disappear after you read them!","Just like the instructions I gave you 10 minutes ago."],
+["Chat","Snaps vanish in 10 seconds.","Your memory already does that. You don't need help."],
+["Chat","You'll know when someone is typing.","Then they stop. And you'll stare at the screen for an hour."],
+["Chat","You'll know when someone screenshots your chat.","Your heart will stop. Every single time."],
+["Chat","You'll know when people open your snap.","And don't reply. Super fun information."],
+["Chat","\"Opened\" is a very useful feature.","It means: \"I saw it. I'm not answering.\""],
+["Chat","Group chats are so fun!","47 people. Nobody knows the homework. Somebody is always mad."],
+["Chat","You get to name your group chat.","\"Besties Forever.\" Three people left on day one."],
+["Chat","You can talk to your friends without seeing them.","You see them every day. They sit next to you."],
+["Chat","{APP} chats are private.","Until someone screenshots them. Which they will."],
+["Chat","You can unsend a message.","But everyone sees \"Chat deleted\" and gets super curious."],
+["Chat","Your best friends get special emojis.","Now your friendships are a secret code nobody understands."],
+["Chat","The app ranks your best friends.","Ranking your friends in public. What could go wrong?"],
+["Chat","You'll have a #1 Best Friend!","Picked by an app. Based on who gets the most ceiling pictures."],
+["Chat","Someone will always reply to your snap.","Three days later. With \"lol.\""],
+["Chat","You can send voice notes.","Or, wild idea: call someone. With your voice. Live."],
+["Chat","You can send a snap to lots of friends at once.","Including the one you meant to send to only one person. Oops."],
+["Chat","Video calls are one tap away.","So is accidentally video-calling someone and screaming in two houses at once."],
+["Chat","Quick Add helps you find new friends.","It suggested your dentist. Nobody wants that."],
+["Chat","Quick Add suggests people you might know.","Strangers. It suggests strangers."],
+["Chat","You'll have hundreds of friends!","You'll know about 12 of them."],
+["Chat","Strangers will add you back!","And neither of you will know who the other one is."],
+["Chat","You can snap me from the next room.","Or walk 10 steps. Your legs work. I checked."],
+["Chat","You can chat with friends late at night.","Then fall asleep in first period. On your math book."],
+["Chat","Messages disappear, so nobody can prove anything.","That's not a feature. That's a spy movie."],
+["Chat","You'll see \"Received\" when a friend opens your snap.","Which is a receipt for being ignored."],
+["Chat","You'll have deep conversations!","Half a face. 300 days in a row. Very deep."],
+["Chat","You can send stickers in chat.","Type \"I'm sad\" and it offers you a dancing taco."],
+["Chat","You can save your chats.","Nobody does. Because then they'd just be texts."],
+["Chat","Chatting on {APP} is super fast.","So fast you'll say things before you think about them."],
+["Chat","You'll learn what all the friend emojis mean.","A grimace means you have the same best friend. Cue the drama."],
+["Chat","The red heart is extra special.","It means you've been #1 best friends for two weeks. In 8th grade that's forever."],
+["Chat","You'll have a group chat for every class.","And every friend group. And the friend group inside the friend group."],
+["Chat","You can always mute a group chat.","The bravest thing you'll ever do."],
+["Chat","People will always reply right away.","Just kidding. They'll reply on Friday to something from Tuesday."],
+["Snap Score","You'll get a Snap Score!","A number that measures absolutely nothing."],
+["Snap Score","Your Snap Score will go up every day.","Your grades won't notice."],
+["Snap Score","Snap Score is easy to raise.","Just send pictures. Lots of them. Of nothing."],
+["Snap Score","A high Snap Score is impressive.","To who? Nobody knows. Not even the app."],
+["Snap Score","Your Snap Score could beat your friends' scores.","Then you'll check theirs 20 times a day."],
+["Snap Score","Snap Score is like a report card for your phone.","Your real report card is still waiting."],
+["Snap Score","Snap Score gives you something to aim for.","So does an A. And that one makes me proud."],
+["Snap Score","Nobody knows how Snap Score works.","So you'll spend years figuring it out. Like algebra, but useless."],
+["Snap Score","Someone at school has a Snap Score of 4 million.","Nobody has seen them in daylight since 2024."],
+["Snap Score","Snap Score is the only score that goes up","when you do nothing useful."],
+["Snap Score","You can show off your Snap Score.","Imagine showing off how many times you opened the fridge."],
+["Snap Score","Your Snap Score will be huge by summer.","So will your screen time."],
+["Snap Score","Snap Score turns everything into a contest.","Even sending pictures of your socks."],
+["Snap Score","You'll beat my Snap Score in one second.","My Snap Score is zero. I'm very proud of it."],
+["Snap Score","Snap Score goes up when you open snaps.","And send them. And basically breathe near your phone."],
+["Snap Score","A teacher's Snap Score is about 12.","Teachers have lives. Interesting, right?"],
+["Snap Score","Snap Score doesn't count at school.","Imagine if it did. You'd be top of the class. In nothing."],
+["Snap Score","You'll earn badges and trophies.","A gold star. For being on your phone."],
+["Snap Score","Snap Score lets you compare yourself to everyone.","That's the bad part. That's the whole bad part."],
+["Snap Score","You'll feel proud of your number.","I'm already proud of you. No number needed."],
+["Stories","You can post Stories!","They last 24 hours. Your embarrassment lasts way longer."],
+["Stories","Stories let everyone see your day.","Your day: school, snack, homework, picture of the sky."],
+["Stories","You can see who viewed your story.","Then spend three days figuring out who stopped watching."],
+["Stories","You can make a Close Friends story.","Three people. One of them is your aunt."],
+["Stories","Someone will view your story six times.","Either they love you or their thumb slipped. You'll never know."],
+["Stories","Stories are a great way to share memories.","Mostly pictures of the sky. Every single time."],
+["Stories","Spotlight shows you funny videos.","One video. Then 400 more. Then it's Tuesday."],
+["Stories","Spotlight helps you learn new things.","Like how to fix a tractor. At 2 a.m. You don't own a tractor."],
+["Stories","Spotlight finds videos you'll love.","You'll love them so much you'll forget to eat dinner."],
+["Stories","Spotlight comments are fun to read.","It's where common sense goes to take a nap."],
+["Stories","Discover has all the latest news!","A famous person you've never heard of sneezed. Huge."],
+["Stories","Discover has amazing headlines.","\"You won't BELIEVE what this cereal did!\" It got soggy."],
+["Stories","Discover teaches you new facts.","\"10 things you didn't know about potatoes.\" You didn't need to know them."],
+["Stories","{APP} even has TV shows.","Five minutes long. Perfect for a five-minute attention span."],
+["Stories","You'll never miss a trend.","You'll miss dinner, sleep and homework. But never a trend."],
+["Stories","Memories saves all your snaps!","So in three years you can look back at 3,000 pictures of your ceiling."],
+["Stories","Memories shows you old photos.","At 7 a.m. With your old haircut. Before breakfast."],
+["Stories","Memories says \"Look how far you've come!\"","It's you. Same desk. Same face. Same hoodie."],
+["Stories","Stories are short and fun.","The ads between them are long and not fun."],
+["Stories","You can watch all your friends' stories.","Squished between a toothpaste ad and a shampoo ad."],
+["Stories","A Private Story feels so special.","Then you check 40 times to see if they watched it. Very calm."],
+["Stories","Stories keep you in the loop.","The loop is a bunch of people posting their lunch."],
+["Stories","You can add music to your snaps.","Now your ceiling has a soundtrack."],
+["Stories","You can post a story that says \"bored.\"","Three people will reply \"same.\" Nobody will invite you anywhere."],
+["Stories","Spotlight could make you famous!","So could getting really good at something. That kind lasts longer."],
+["Stories","Stories show you what everyone ate.","You'll know more about your classmates' sandwiches than your homework."],
+["Stories","Some people post 40 stories a day.","Tapping through them counts as exercise. Technically."],
+["Stories","Stories disappear after 24 hours.","The screenshot someone took will not."],
+["Stories","Your story could go viral!","It'll get 4 views. Mom, Grandma, your best friend, and you checking it 30 times."],
+["Stories","Spotlight is made to be fun.","It's made to keep you watching. The fun is just the bait."],
+["Stories","You'll always have something to watch.","You'll never have time to do something."],
+["Stories","{APP} has games too!","For when pictures of your ceiling aren't exciting enough."],
+["Stories","There's so much to watch!","Stories, Spotlight, Discover, and a fourth tab nobody has ever found."],
+["Stories","Videos play all by themselves.","So you don't even have to decide to waste time. It decides for you."],
+["Stories","You'll always know what's popular.","This week it's a raccoon eating grapes. That's three hours of your life."],
+["The App","{APP} has an AI friend!","It answers in one second. And you can't get rid of it."],
+["The App","The AI is pinned to the top of your chats.","Even the app thinks you need a friend who's never busy."],
+["The App","The AI can help with homework.","It said \"I'm not sure!\" with three emojis. Very helpful."],
+["The App","You can tell the AI when you're bored.","It tells you to send a snap. The AI works for them."],
+["The App","The AI remembers everything you say.","On the one app where everything else disappears. Suspicious."],
+["The App","The AI has a Bitmoji too.","It dresses better than you and doesn't even have legs."],
+["The App","There's a paid version called {APP}+!","Paying money for a free app. Bold."],
+["The App","{APP}+ shows you who rewatched your story.","Or you could just not care. That's free."],
+["The App","{APP}+ gives you a little star.","Paying money for a sticker. In first grade those were free."],
+["The App","{APP}+ lets you change the app icon.","Paying real money to paint a ghost a different color."],
+["The App","{APP}+ shows your friends as planets.","Imagine finding out you're someone's Pluto. Not even a planet."],
+["The App","The app is free!","You pay with your time. It's very expensive."],
+["The App","{APP} updates all the time.","Every update moves a button you liked."],
+["The App","The app keeps getting new features.","Camera, chat, map, TV, games, AI, ghost. That's a lot of app."],
+["The App","The app opens right to the camera.","So the first thing you see every morning is your own face. Surprise!"],
+["The App","The front camera is like a mirror.","A mirror that judges you, then suggests a filter."],
+["The App","{APP} has a cute ghost logo.","Because \"giant eyeball watching you\" didn't look as friendly."],
+["The App","The ghost logo is so friendly.","The ghost has no mouth. Makes sense. Nobody on there talks."],
+["The App","The ghost is yellow because it's happy.","It's yellow because it's been waiting for a reply since 2011."],
+["The App","{APP} sends helpful notifications.","40 a day. \"Someone you may know is on {APP}!\" Everyone is."],
+["The App","{APP} tells you about new snaps.","The new snap is from {APP}. About {APP}."],
+["The App","The app reminds you to take breaks.","That's like a cookie telling you to eat fewer cookies."],
+["The App","{APP} cares about your privacy.","It also wants your location, camera, microphone and contacts. So much caring."],
+["The App","{APP} gets to know you really well.","It knows where you are and who your friends are. It's a tiny yellow detective."],
+["The App","The app knows exactly what you like.","It knows you watched 40 videos of people cleaning carpets. Even I didn't know that."],
+["The App","{APP} shows you ads for things you want.","You said you were tired. Now it's showing you pillows. Coincidence?"],
+["The App","The settings menu is easy to use.","It has more layers than an onion and makes you cry just as much."],
+["The App","{APP}'s rules are very clear.","They're longer than your history textbook. Nobody has read either."],
+["The App","{APP} keeps your info safe.","Your lunch isn't even safe in the school fridge."],
+["The App","You can schedule snaps!","Now you can ignore people in advance."],
+["The App","Popular people get a special badge.","A gold star for being on your phone a lot. Inspiring."],
+["The App","{APP} has Ghost Mode.","Hide from your friends. Not from the app, though."],
+["The App","The app has so many tabs.","Your thumb will need a map. Maybe a Snap Map."],
+["The App","{APP} invented streaks.","So millions of kids would wake up at 11:58 p.m. to take a picture of a ceiling. Evil. But smart."],
+["The App","The app tells you when a friend is nearby.","She's in your kitchen. Eating your snacks."],
+["Your Time","You'll never be bored again.","You'll also never finish your homework again."],
+["Your Time","You can stay up late with friends.","And wake up as a zombie with a fire emoji."],
+["Your Time","The app is great right before bed.","\"Just five minutes.\" It's 1 a.m. Five minutes was a lie."],
+["Your Time","You'll check it first thing in the morning.","Before brushing your teeth. Before opening both eyes."],
+["Your Time","Your thumb will get super strong.","Stronger than the rest of your body put together."],
+["Your Time","You'll spend an hour picking the right filter.","For a snap that lasts three seconds. Great use of time."],
+["Your Time","You'll know exactly who viewed your story.","You won't remember what you had for breakfast."],
+["Your Time","You'll always be connected.","Except to the person sitting across the table. That's me. Hi."],
+["Your Time","Your phone will buzz all the time.","Even when it's not buzzing. You'll feel fake buzzes in your pocket."],
+["Your Time","You'll only use it for \"just a second.\"","Two hours later, that second is still going."],
+["Your Time","Screen time shows you how much you used it.","Then you'll pretend you didn't see it."],
+["Your Time","You'll learn a whole new language.","It's called emoji. Colleges don't accept it."],
+["Your Time","Your weekends will be so full!","Of scrolling."],
+["Your Time","You'll save time by snapping instead of talking.","Then lose six hours watching cats fall off couches."],
+["Your Time","You'll never miss what's happening.","You'll miss what's happening right in front of you."],
+["Your Time","You'll be up to date on everything.","Except homework. And chores. And sleep."],
+["Your Time","Your phone will always be in your hand.","Your hand will forget what a pencil is."],
+["Your Time","You can snap every sunset.","You'll take 14 snaps of it and look at it zero times."],
+["Your Time","{APP} makes you more social.","Social one picture at a time. Without saying a word."],
+["Your Time","You and your friends can do a \"no {APP}\" challenge.","You'll be on day zero forever. Starting tomorrow. Every day."],
+["Your Time","Your battery will last all day.","Ha. No. It'll be at 3% by lunch."],
+["Your Time","You'll always have something to do in the car.","Instead of looking out the window and telling me I drive like a grandpa."],
+["Your Time","You'll finally get to relax.","Nobody relaxes with 31 unread messages."],
+["Your Time","{APP} is a break from school stress.","And it adds friend stress. Great trade."],
+["Your Time","You'll always know what your friends are doing.","And feel left out about it. In real time."],
+["Your Time","You'll take amazing pictures of the sky.","The sky doesn't need your help. It's already the sky."],
+["Your Time","You'll capture every moment!","And never actually be in one."],
+["Your Time","You can snap a whole concert.","Then watch it later on a tiny screen. Instead of while you were there."],
+["Your Time","{APP} makes vacations better.","You'll spend the whole vacation looking for Wi-Fi."],
+["Your Time","You'll never forget a friend's birthday.","The app puts a cake next to their name, so you can pretend you remembered."],
+["Your Time","You'll be part of every inside joke.","Every inside joke you don't get. Live. As it happens."],
+["Your Time","You'll laugh so much!","At videos. Alone. In your room. At 1 a.m."],
+["Your Time","You'll get really good at selfies.","Get really good at anything else. Please. Anything."],
+["Your Time","You'll check it at dinner.","No you won't. That's a house rule. Nice try."],
+["Your Time","{APP} fits right in your pocket.","So does a book. A tiny book. They exist."],
+["Your Time","You'll always be entertained.","Entertained isn't the same as happy. Ask any dad."],
+["Your Time","It fills every quiet moment.","Quiet moments are where your best ideas come from. Just saying."],
+["Your Time","You'll never feel alone.","You'll feel alone together with 400 people."],
+["Your Time","You'll see everything your friends post.","You'll spend more time watching their life than living yours."],
+["Your Time","{APP} is great when you're waiting in line.","Lines used to be where you'd think about stuff. Or talk to your dad. Ahem."],
+["School","{APP} helps with school!","It makes your homework disappear. Not in a good way."],
+["School","You can snap the whiteboard.","The picture disappears. Just like what was on it."],
+["School","Group projects will be easier.","Everyone will disappear after the first meeting. On {APP} and in real life."],
+["School","You'll be in the class group chat.","47 people. Zero of them know the homework."],
+["School","Your teachers will love it.","Teachers have never loved anything less."],
+["School","You'll learn all about suspense.","\"Your friend is typing...\" Then nothing."],
+["School","It's educational.","You'll learn 400 dances and zero dates for your history test."],
+["School","{APP} counts as research.","Checking who viewed your story is the only research you'll do for free."],
+["School","You'll get great at counting.","You'll know exactly how many days your streak is. That's math. Kind of."],
+["School","Phone lockers at school keep it safe.","Then all 30 of your streaks panic at lunch."],
+["School","You can snap the field trip.","200 snaps of the bus window. Zero of the museum."],
+["School","You can send your homework on {APP}.","So your teacher can look at it for 10 seconds. Perfect."],
+["School","You'll learn nothing online ever disappears.","Except your homework. Somehow."],
+["School","You'll get more creative.","Your essays will disappear after 24 hours."],
+["School","{APP} helps you study.","Study who's online. Study who's typing. Study everything except science."],
+["School","It'll help you stay focused.","On {APP}."],
+["School","You'll be first to hear about snow days.","You can also look out the window. White means snow."],
+["School","You'll see what everyone did at lunch.","You were there. At lunch. You saw."],
+["School","Substitute teachers won't take your phone.","Your grades will notice."],
+["School","You can have a streak with your study buddy.","You'll study zero times. But the streak will be very strong."],
+["School","{APP} will make you popular.","Being kind does that too. No download needed."],
+["School","You'll make friends at other schools.","You'll mostly make friends with their ceilings."],
+["School","Teachers can't see your snaps.","They can see you smiling at your lap. Everybody knows that face."],
+["School","You can snap during the assembly.","Forty hourglasses will appear at once. The principal will feel the energy."],
+["School","You'll learn to type super fast.","In emoji. Your English teacher will be thrilled."],
+["School","{APP} helps you be on time.","On time for streaks. Late for everything else."],
+["School","Your gym teacher will be impressed.","By how fast your thumb is. The rest of you, not so much."],
+["School","You'll get to know your classmates better.","You'll know their pets, their lunches and their ceilings. Not their last names."],
+["School","{APP} will make you a better writer.","\"lol.\" \"same.\" \"omg.\" Shakespeare is shaking."],
+["School","It'll get you ready for high school.","High school has more group chats. So, yes. Ready for those."],
+["School","Science class will make more sense.","Chain reaction: one person asks \"is there homework?\" and 40 people panic."],
+["School","You can snap your teacher's funny moments.","And then never be able to look your teacher in the eye again."],
+["School","{APP} keeps you awake in class.","No it doesn't. It's why you're tired in class."],
+["School","You'll always have the latest school gossip.","Most of it will be wrong. All of it will be loud."],
+["School","You'll be ready for the test.","Ready to take a picture of it. Not ready for it."],
+["Family","You can snap Mom!","Mom will send you her thumb. Every day. That's the streak now."],
+["Family","Grandma can join too!","Her first snap will be a 10-second video of her ear asking \"Is it on?\""],
+["Family","Dad could join {APP}!","Dad will find the dog filter. Dad will never stop. Think about it."],
+["Family","Dad will send you snaps.","Of his coffee. Every morning. Forever. There's no escape."],
+["Family","Dad will learn the dances.","Dad will post the dances. Your friends will see the dances."],
+["Family","You'll be able to snap me from your room.","\"Is dinner ready?\" Yes. It's been ready. Come downstairs."],
+["Family","Parents can see your friends list.","I already know your friends. I drive them places."],
+["Family","The family can have a group chat.","We already have one. It's called dinner."],
+["Family","You can have streaks with your cousins.","You'll see them at Thanksgiving and only talk about streaks."],
+["Family","Snap Map will help me find you.","I know where you are. You're in your room. You're always in your room."],
+["Family","Grandma will love the speed filter.","She'll send you snaps talking like a chipmunk. You'll never unhear them."],
+["Family","You can snap me when you're out.","Or answer your phone when I call. The first time."],
+["Family","Mom will be your #1 Best Friend.","Because she'll snap you the most. \"Where are you?\" \"Come home.\" \"Wear a jacket.\""],
+["Family","Your aunt posts 40 stories a day.","You'll tap through every one. For family."],
+["Family","You'll show me cool snaps.","Show me cool things instead. Like your homework. Finished."],
+["Family","I'll finally understand what you're doing.","I'm good with computers. I still won't understand it."],
+["Family","You can screenshot my snaps.","There's nothing to screenshot. They're all pictures of the dishwasher. Which you should empty."],
+["Family","You'll explain Snap Score to me.","You'll explain for 20 minutes. I'll say \"Okay, but why?\" We'll both be sad."],
+["Family","You'll be able to talk to your friends anytime.","You can also talk to your parents anytime. It's free, and we're right here."],
+["Family","We'll bond over {APP}.","We could bond over pancakes. Pancakes don't have notifications."],
+["Family","Your little cousins will look up to you.","And copy everything you do. Including staring at a phone during dinner."],
+["Family","Family photos with filters are fun.","Grandpa as a cat. Grandma as a hot dog. Okay, that's a good one. Still no."],
+["Family","You'll be the family tech expert.","You'll spend every holiday fixing Grandma's {APP}."],
+["Family","Mom will learn about streaks.","Then start one with you. Now you have to send your mom a picture every day. Forever."],
+["Family","Dad will figure out Ghost Mode.","Dad will say \"I'm in Ghost Mode\" from the kitchen. Every day."],
+["Family","You can send me funny snaps.","I'll reply with a thumbs-up. That's my whole personality."],
+["Family","You'll always know where I am on Snap Map.","Work. Home. Grocery store. Thrilling stuff."],
+["Family","I'll get to see your Bitmoji.","I'd rather see your face. The real one. At dinner."],
+["Family","{APP} would make our house more fun.","Our house is already fun. We have snacks."],
+["Family","Your uncle will send you videos of his car.","\"Listen to this engine.\" It sounds like a car. It always sounds like a car."],
+["Family","Mom's snaps will be so cute.","The caption will be right across her face. You'll never see her eyes again. Only \"DINNER.\""],
+["Family","Grandma will make a Bitmoji.","By accident, it'll be a pirate. She'll refuse to change it. \"I like the hat.\""],
+["Family","You'll get snaps of Grandma's soup.","Every day. The soup changes. The bowl never does."],
+["Family","Dad will try the face-swap filter with Mom.","Mom will not be happy. Dad will be very happy."],
+["Family","Your parents would love {APP}.","Your parents made this website. Take a guess."],
+["Family","You can send snaps to the whole family.","Including the one about how boring family dinner was. By accident."],
+["Family","You'll learn responsibility.","You'll handle 30 streaks, 12 group chats and a Bitmoji's outfit. And still forget the trash."],
+["Family","You'll still have time for chores.","Your chores have been waiting since Tuesday. They know the truth."],
+["Family","You can snap friends during family movie night.","Family movie night is a phone-free zone. Nice try."],
+["Family","It'll be great for car rides.","Car rides are for singing badly with your dad. That's the law."],
+["Family","I'll get more time to myself.","I don't want more time to myself. I want you to beat me at board games."],
+["Family","Dad will finally understand teenagers.","No he won't. No app can do that."],
+["Family","You can stay in touch from a friend's house.","You can also text. Texting works fine. It doesn't need a fire emoji."],
+["Family","You really, really want it.","That's actually a good reason to talk about it. Over pancakes. Not on a website."],
+["Puns","Snapping turtles love it.","They have the highest Snap Score of any animal."],
+["Puns","Ginger snaps love it.","Cookies are on it all the time. Crumbs everywhere."],
+["Puns","The ghost would be a great friend.","But it has no body to hang out with."],
+["Puns","The ghost could never lie to you.","You can see right through it."],
+["Puns","The ghost loves elevators.","They lift its spirits. That's the only fun fact about the ghost."],
+["Puns","The ghost is great at cheerleading.","It has a lot of spirit. Still not a reason."],
+["Puns","The ghost's favorite game is hide and shriek.","That's also what you'll do when someone screenshots your chat."],
+["Puns","The ghost shops at the boo-tique.","The prices are scary."],
+["Puns","The ghost eats boo-berries.","Real blueberries are in the fridge. No app needed."],
+["Puns","The ghost's favorite day is Moan-day.","Every Monday you'll moan about the streak you lost over the weekend."],
+["Puns","Crocodiles use it.","They're always telling people to \"snap out of it.\""],
+["Puns","Snap peas use it.","They have a group chat. It's called a pod."],
+["Puns","Rubber bands love it.","They're always ready to snap."],
+["Puns","The camera loves compliments.","It's always flash-tered."],
+["Puns","Cameras are a big part of the app.","Cameras always lose focus. So will you."],
+["Puns","The hot dog filter is the top dog.","Best reason on this list. And it's still a no."],
+["Puns","You can snap a clock.","Total waste of time. Just like... you know."],
+["Puns","You can snap a broken pencil.","It's pointless. Like most snaps."],
+["Puns","You can snap your ceiling for a streak.","It's not your best picture, but it's up there."],
+["Puns","You can snap the floor for a streak.","Your friends will call it a new low."],
+["Puns","Your ceiling snaps could go viral.","They'll go right over everyone's head."],
+["Puns","You can snap a cow.","It'll get more views than you. Udderly unfair."],
+["Puns","You can snap the ocean.","It'll wave back. That's more than your friends will do."],
+["Puns","You can snap a bee.","It'll get a lot of buzz. More than this website."],
+["Puns","You can snap an egg.","It'll crack everyone up. Eggs are funnier than the app."],
+["Puns","You can snap a snowman.","It'll get a cold reception. Just like this request."],
+["Puns","You can snap a calendar.","Its days are numbered. These reasons are not. There are 365."],
+["Puns","You can snap a broom.","It'll sweep the competition. Speaking of brooms, your room."],
+["Puns","You can snap a lemon.","Nobody will reply. It'll be sour about it."],
+["Puns","You can snap an owl.","Everyone will reply \"Who?\" That's how I feel about your Quick Add friends."],
+["Puns","You can snap a sheep.","Your friend will reply \"Ewe again?\" Every day for 400 days."],
+["Puns","You can snap a battery.","It'll get a positive reaction. Your phone battery will not."],
+["Puns","You can snap a magnet.","Everyone will be attracted to it. Except me. I'm not attracted to {APP}."],
+["Puns","You can snap a tree.","Un-be-leaf-able. Still no."],
+["Puns","You can snap a mountain.","Everyone will say it's hill-arious. It's not. It's a mountain."],
+["Puns","You can snap a skeleton.","It won't have the guts to reply."],
+["Puns","You can snap a frog.","It'll hop right off your story. Smart frog."],
+["Puns","You can snap a donut.","Your friend will say \"Hole-y moly.\" You'll groan. I'll be proud."],
+["Puns","Stories are like books that disappear.","Books don't disappear. They're at the library. Waiting for you."],
+["Puns","You can snap a pizza.","Everyone will say it's too cheesy. They're right. So is this website."],
+["Snap Map","Snap Map shows off everyone's Bitmoji outfits.","Your Bitmoji is dressed for a party. You're in pajamas eating cereal."]
+];
+
+var REACTIONS = {
+  want: ["Noted. There's another reason tomorrow.", "Bold. Respect. See you tomorrow.", "That's fine. Dad has 364 more of these."],
+  hmm: ["\"Hmm\" is a great start.", "Hmm detected. Dad is pleased.", "Thinking is allowed. Encouraged, even."],
+  fair: ["Dad is doing a small victory dance.", "Screenshot this moment. Wait, no.", "This goes in Dad's Memories. The real kind."]
+};
+
+var MONTH = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+var DOW = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+function $(id) { return document.getElementById(id); }
+function fill(s) { return s.replace(/\{APP\}/g, APP); }
+/* Plain-text version for copying and the browser tab: capital S stands in for the big red one. */
+function plain(s) { return fill(s).split(APP).join(APP === "Snapshat" ? "SnapShat" : APP); }
+function appNode() {
+  var w = document.createElement("span"); w.className = "app";
+  if (APP === "Snapshat") {
+    var s = document.createElement("span"); s.className = "s"; s.textContent = "s";
+    w.appendChild(document.createTextNode("Snap")); w.appendChild(s); w.appendChild(document.createTextNode("hat"));
+  } else { w.textContent = APP; }
+  return w;
+}
+function setRich(el, str) {
+  el.textContent = "";
+  fill(str).split(APP).forEach(function (part, i) { if (i) el.appendChild(appNode()); if (part) el.appendChild(document.createTextNode(part)); });
+}
+function dayNum(d) { return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000); }
+var N = REASONS.length, START_DAY = dayNum(START);
+
+/* Fixed shuffled order (same for everyone), with the streak reason first. */
+var ORDER = (function () {
+  var a = REASONS.map(function (_, i) { return i; }), s = 20261127;
+  function rnd() { s |= 0; s = s + 0x6D2B79F5 | 0; var t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; }
+  var p = a.indexOf(0); a[p] = a[0]; a[0] = 0;
+  return a;
+})();
+function slot(day) { return (((day - START_DAY) % N) + N) % N; }
+
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+var today, idx, muted = false;
+
+function updateStreak() {
+  var last = parseInt(load("dr-last"), 10), s = parseInt(load("dr-streak"), 10) || 0;
+  if (last !== today) { s = (last === today - 1) ? s + 1 : 1; }
+  if (!s) s = 1;
+  store("dr-last", String(today)); store("dr-streak", String(s));
+  $("streak").textContent = s === 1 ? "Day 1 of your streak. No app needed." : s + "-day streak. No app needed.";
+}
+
+function render(animate) {
+  var now = new Date();
+  today = dayNum(now);
+  var n = slot(today); idx = ORDER[n];
+  var r = REASONS[idx], shown = load("dr-seen") === String(today);
+  $("dateTag").textContent = DOW[now.getDay()] + ", " + MONTH[now.getMonth()] + " " + now.getDate();
+  setRich($("num"), "Reason #" + (n + 1) + " to get {APP}");
+  $("cat").textContent = r[0];
+  setRich($("claim"), r[1]);
+  setRich($("twist"), r[2]);
+  var f = $("fine"); f.hidden = !shown; f.classList.remove("pop");
+  if (shown && animate) { void f.offsetWidth; f.classList.add("pop"); }
+  $("reveal").hidden = shown; $("copy").hidden = !shown; $("vote").hidden = !shown;
+  $("copied").textContent = ""; $("reaction").textContent = "";
+  var v = load("dr-vote-" + today);
+  Array.prototype.forEach.call(document.querySelectorAll(".opts button"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.r === v)); });
+  $("closedText").textContent = shown ? "That's today's reason. Come back tomorrow for another one." : "No skipping ahead. Tomorrow's reason is still loading.";
+  updateStreak();
+}
+
+function tickClock() {
+  var now = new Date(), mid = new Date(now); mid.setHours(24, 0, 0, 0);
+  if (dayNum(now) !== today) render(false);
+  var s = Math.max(0, Math.floor((mid - now) / 1000));
+  var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  $("countdown").textContent = "Next reason in " + h + "h " + String(m).padStart(2, "0") + "m " + String(sec).padStart(2, "0") + "s";
+}
+
+/* ba-dum-tss */
+var actx = null;
+function hit(t, f, d, g0) {
+  var o = actx.createOscillator(), g = actx.createGain();
+  o.type = "triangle"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(f * .4, 30), t + d);
+  g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d);
+}
+function rimshot() {
+  if (muted) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    var t = actx.currentTime + .02;
+    hit(t, 160, .14, .7); hit(t + .16, 120, .16, .7);
+    var len = .5, buf = actx.createBuffer(1, actx.sampleRate * len, actx.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
+    var src = actx.createBufferSource(), hp = actx.createBiquadFilter(), g = actx.createGain();
+    hp.type = "highpass"; hp.frequency.value = 5000; g.gain.value = .5;
+    src.buffer = buf; src.connect(hp); hp.connect(g); g.connect(actx.destination); src.start(t + .34);
+  } catch (e) {}
+}
+$("mute").addEventListener("click", function () {
+  muted = !muted; this.setAttribute("aria-pressed", String(muted)); this.textContent = "Sound: " + (muted ? "off" : "on");
+});
+
+/* confetti */
+var cv = $("fx"), cx = cv.getContext("2d"), bits = [], raf = 0;
+function size() { cv.width = innerWidth; cv.height = innerHeight; }
+addEventListener("resize", size); size();
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var cols = ["#fffc00", "#ff3b5c", "#2fd28a", "#111111", "#ffffff"];
+  for (var i = 0; i < 110; i++) bits.push({ x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .4,
+    vx: (Math.random() - .5) * 14, vy: -Math.random() * 13 - 3, r: Math.random() * 6 + 4, c: cols[i % cols.length],
+    a: Math.random() * 6, va: (Math.random() - .5) * .4, life: 0 });
+  if (!raf) raf = requestAnimationFrame(step);
+}
+function step() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  bits = bits.filter(function (b) { return b.y < cv.height + 20 && b.life < 140; });
+  bits.forEach(function (b) {
+    b.vy += .38; b.x += b.vx; b.y += b.vy; b.a += b.va; b.life++;
+    cx.save(); cx.translate(b.x, b.y); cx.rotate(b.a); cx.fillStyle = b.c; cx.globalAlpha = Math.max(0, 1 - b.life / 140);
+    cx.fillRect(-b.r, -b.r / 2, b.r * 2, b.r); cx.restore();
+  });
+  raf = bits.length ? requestAnimationFrame(step) : 0;
+}
+
+$("reveal").addEventListener("click", function () {
+  store("dr-seen", String(today)); rimshot(); confetti(); render(true); $("copy").focus();
+});
+Array.prototype.forEach.call(document.querySelectorAll(".opts button"), function (b) {
+  b.addEventListener("click", function () {
+    store("dr-vote-" + today, b.dataset.r);
+    Array.prototype.forEach.call(document.querySelectorAll(".opts button"), function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+    var list = REACTIONS[b.dataset.r]; $("reaction").textContent = list[Math.floor(Math.random() * list.length)];
+  });
+});
+$("copy").addEventListener("click", function () {
+  var r = REASONS[idx], text = plain($("num").textContent) + ": " + plain(r[1]) + "\nThe fine print: " + plain(r[2]), note = $("copied");
+  function ok() { note.textContent = "Copied."; }
+  function no() { note.textContent = "Couldn't copy. Select the text and copy it."; }
+  try { navigator.clipboard.writeText(text).then(ok, no); } catch (e) { no(); }
+});
+
+function pick(which) {
+  ["ios", "android"].forEach(function (k) {
+    $("tab-" + k).setAttribute("aria-selected", String(k === which));
+    $("panel-" + k).hidden = k !== which;
+  });
+}
+$("tab-ios").addEventListener("click", function () { pick("ios"); });
+$("tab-android").addEventListener("click", function () { pick("android"); });
+if (/android/i.test(navigator.userAgent)) pick("android");
+
+setRich($("titleText"), "Answer to your {APP} ask");
+setRich($("tag"), "You asked for {APP}. Here's one great reason to get it, every day. Be sure to read the fine print.");
+document.title = plain("Answer to Your {APP} Ask");
+render(false);
+tickClock();
+setInterval(tickClock, 1000);
+</script>
+</body>
+</html>
