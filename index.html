@@ -6,148 +6,164 @@
 <title>Answer to Your Snapshat Ask</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-/* Layout idea: a fake app-store "sales pitch" card in loud ghost-yellow, with the fine print hidden underneath. One reason per day. */
+/* Layout idea: an invented phone chat app. Dad's daily reason arrives as a message; the fine print is a sealed message you tap open. Framed phone on desktop, full-screen app on a phone. */
 :root {
-  --yellow: #fffc00;
-  --ink: #111111;
+  --page: #2b2a5a;
+  --ink: #1b1a33;
+  --chat: #f4f2ee;
   --paper: #ffffff;
-  --red: #ff3b5c;
-  --soft: #f4f1e6;
-  --mint: #2fd28a;
+  --accent: #ff5a47;
+  --her: #0f9e92;
+  --muted: #74728a;
+  --line: #e6e2d9;
   --display: "Bagel Fat One", "Arial Rounded MT Bold", system-ui, sans-serif;
   --body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
-html { background: var(--yellow); }
-body { margin: 0; min-height: 100%; background: var(--yellow); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
-h1, h2 { font-family: var(--display); font-weight: 400; margin: 0; line-height: 1.02; text-wrap: balance; }
-.wrap { max-width: 720px; margin: 0 auto; padding: 0 20px; }
-:focus-visible { outline: 4px solid var(--ink); outline-offset: 3px; }
+html, body { margin: 0; }
+body { font-family: var(--body); color: var(--ink); background: var(--page); background-image: radial-gradient(rgba(255,255,255,.08) 1.5px, transparent 1.6px); background-size: 22px 22px; line-height: 1.4; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-header { padding: 32px 0 10px; text-align: center; }
-.from { display: inline-block; background: var(--ink); color: var(--yellow); font-weight: 800; border-radius: 99px; padding: 4px 14px; font-size: .9rem; transform: rotate(-2deg); }
-h1 { font-size: clamp(2.4rem, 9vw, 4.6rem); margin-top: 14px; }
-h1 .dots { color: var(--red); }
-.tag { max-width: 36ch; margin: 12px auto 0; font-weight: 600; }
+.stage { display: flex; flex-direction: column; align-items: center; }
+.phone { position: relative; width: 100%; display: flex; flex-direction: column; background: var(--chat); }
+.status { display: none; }
 
-.top { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 18px 0 22px; font-weight: 800; font-size: .92rem; }
-.pill { background: var(--paper); border: 3px solid var(--ink); border-radius: 99px; padding: 4px 14px; font-variant-numeric: tabular-nums; }
-.pill button { all: unset; cursor: pointer; }
+/* header */
+.top { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--paper); border-bottom: 1px solid var(--line); z-index: 2; }
+.back { width: 22px; flex: none; color: var(--muted); }
+.avatar { flex: none; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-family: var(--display); font-size: 1.3rem; box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--accent); }
+.who { flex: 1; min-width: 0; }
+.who h1 { margin: 0; font-size: 1rem; font-weight: 800; line-height: 1.2; text-wrap: balance; }
+.who .sub { font-size: .8rem; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+.icon:hover { background: #f0ede6; }
+.icon svg { width: 22px; height: 22px; }
 
-.card { background: var(--paper); border: 4px solid var(--ink); border-radius: 26px; box-shadow: 10px 10px 0 var(--ink); overflow: hidden; }
-.card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 16px 22px; border-bottom: 4px solid var(--ink); background: var(--soft); }
-.num { font-family: var(--display); font-size: 1.35rem; }
-.cat { font-weight: 800; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; background: var(--ink); color: var(--yellow); padding: 3px 10px; border-radius: 99px; }
-.card-body { padding: 24px 22px 24px; }
-.claim { font-family: var(--display); font-size: clamp(1.8rem, 6vw, 2.8rem); line-height: 1.08; text-wrap: balance; }
-.stars { color: #e0a800; letter-spacing: 3px; font-size: 1.1rem; margin-top: 10px; }
-.fine { margin-top: 20px; border: 3px dashed var(--ink); border-radius: 16px; padding: 14px 16px; background: #fff6f7; }
-.fine[hidden] { display: none; }
-.fine .lbl { font-weight: 800; font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: var(--red); }
-.fine p { margin: 4px 0 0; font-weight: 800; font-size: clamp(1.25rem, 4.2vw, 1.65rem); line-height: 1.25; text-wrap: balance; }
-.fine.pop { animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
-@keyframes pop { from { transform: scale(.6) rotate(-3deg); opacity: 0; } to { transform: none; opacity: 1; } }
+/* chat */
+.chat { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 14px 12px 18px; }
+.chat > * { scroll-margin-bottom: 90px; }
+.sys { align-self: center; background: #e8e4da; color: #57556c; font-size: .78rem; font-weight: 700; padding: 4px 11px; border-radius: 99px; text-align: center; max-width: 92%; }
+.sys.big { background: var(--ink); color: #fff; font-size: .9rem; font-variant-numeric: tabular-nums; padding: 6px 14px; }
+.label { font-size: .72rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin: 8px 0 -3px 10px; }
+.msg { max-width: 84%; padding: 10px 14px; border-radius: 20px; font-size: 1rem; }
+.msg.dad { align-self: flex-start; background: var(--ink); color: #fff; border-bottom-left-radius: 6px; }
+.msg.her { align-self: flex-end; background: var(--her); color: #fff; border-bottom-right-radius: 6px; font-weight: 700; }
+.claim { font-size: 1.32rem; font-weight: 800; line-height: 1.2; text-wrap: balance; }
+.stars { color: #ffc94d; letter-spacing: 2px; font-size: .95rem; margin-top: 4px; }
+.meta { font-size: .7rem; color: var(--muted); font-weight: 700; margin: -3px 12px 0; }
+.meta.r { align-self: flex-end; }
 
-.btn { font-family: var(--display); font-size: 1.15rem; cursor: pointer; background: var(--red); color: #fff; border: 3px solid var(--ink); border-radius: 14px; padding: 12px 22px; box-shadow: 5px 5px 0 var(--ink); transition: transform .1s, box-shadow .1s; }
-.btn:hover { transform: translate(-2px,-2px); box-shadow: 7px 7px 0 var(--ink); }
-.btn:active { transform: translate(3px,3px); box-shadow: 2px 2px 0 var(--ink); }
-.btn.alt { background: var(--paper); color: var(--ink); font-size: .95rem; padding: 8px 14px; box-shadow: 3px 3px 0 var(--ink); }
-.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
-.copied { font-weight: 800; }
+.sealed { align-self: flex-start; display: flex; align-items: center; gap: 12px; max-width: 84%; padding: 12px 16px; border-radius: 20px; border-bottom-left-radius: 6px; background: var(--paper); border: 2px dashed var(--accent); cursor: pointer; text-align: left; animation: nudge 2.2s ease-in-out infinite; }
+.sealed svg { width: 26px; height: 26px; color: var(--accent); flex: none; }
+.sealed b { display: block; font-weight: 800; }
+.sealed span { font-size: .85rem; color: var(--muted); font-weight: 600; }
+@keyframes nudge { 0%, 100% { transform: none; } 50% { transform: translateX(4px); } }
 
-.vote { margin-top: 20px; padding-top: 16px; border-top: 3px solid var(--soft); }
-.vote p { margin: 0 0 10px; font-weight: 800; }
-.opts { display: flex; gap: 10px; flex-wrap: wrap; }
-.opts button { font: inherit; font-weight: 800; cursor: pointer; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 12px; padding: 8px 14px; }
-.opts button[aria-pressed="true"] { background: var(--mint); }
-.reaction { margin: 10px 0 0; font-weight: 600; min-height: 1.5em; }
+.fine { align-self: flex-start; max-width: 84%; padding: 12px 16px; border-radius: 20px; border-bottom-left-radius: 6px; background: var(--paper); border: 2px dashed var(--accent); }
+.fine .lbl { font-size: .7rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+.fine p { margin: 3px 0 0; font-size: 1.12rem; font-weight: 800; line-height: 1.3; text-wrap: balance; }
+.fine .copy { margin-top: 8px; border: 0; background: none; padding: 0; font-size: .8rem; font-weight: 800; color: var(--muted); text-decoration: underline; cursor: pointer; }
+.pop { animation: pop .45s cubic-bezier(.2,1.6,.4,1); }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 
-.closed { text-align: center; margin: 30px 0 0; font-weight: 800; }
-.closed .big { display: block; font-family: var(--display); font-weight: 400; font-size: clamp(1.5rem, 6vw, 2.2rem); font-variant-numeric: tabular-nums; margin-top: 4px; }
-.closed small { display: block; font-weight: 600; margin-top: 4px; }
+.typing { align-self: flex-start; background: var(--ink); border-radius: 20px; border-bottom-left-radius: 6px; padding: 14px 16px; display: flex; gap: 5px; }
+.typing i { width: 8px; height: 8px; border-radius: 50%; background: #b9b6cf; animation: dot 1s infinite; }
+.typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot { 0%, 60%, 100% { transform: none; opacity: .5; } 30% { transform: translateY(-5px); opacity: 1; } }
 
-.bm { margin-top: 44px; background: var(--paper); border: 4px solid var(--ink); border-radius: 22px; padding: 22px; }
-.bm h2 { font-size: clamp(1.7rem, 6vw, 2.3rem); }
-.bm > p { margin: 8px 0 14px; }
-.tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-.tabs button { font: inherit; font-weight: 800; cursor: pointer; border-radius: 99px; padding: 6px 16px; border: 3px solid var(--ink); background: var(--paper); color: var(--ink); }
-.tabs button[aria-selected="true"] { background: var(--ink); color: var(--yellow); }
-ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 12px; }
-ol.steps li { counter-increment: s; display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; }
-ol.steps li::before { content: counter(s); font-family: var(--display); background: var(--yellow); border: 3px solid var(--ink); width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 1.05rem; }
-.key { display: inline-block; background: var(--ink); color: var(--yellow); font-weight: 800; border-radius: 8px; padding: 0 8px; white-space: nowrap; }
-.note { margin: 14px 0 0; font-size: .95rem; }
+/* composer */
+.composer { background: var(--paper); border-top: 1px solid var(--line); padding: 10px 12px 12px; z-index: 2; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.chips button { border: 2px solid var(--her); color: var(--her); background: var(--paper); border-radius: 99px; padding: 8px 14px; font-weight: 800; cursor: pointer; }
+.chips button:hover { background: var(--her); color: #fff; }
+.nope { display: flex; align-items: center; gap: 8px; background: #f0ede6; border-radius: 99px; padding: 11px 15px; color: var(--muted); font-size: .9rem; font-weight: 700; }
+.nope svg { width: 16px; height: 16px; flex: none; }
 
-footer { text-align: center; padding: 36px 0 52px; font-weight: 600; }
+/* the swapped letter */
 .app { white-space: nowrap; }
-.app .s { display: inline-block; color: var(--red); font-size: 1.35em; line-height: 0; padding: 0 .03em; text-shadow: 2px 2px 0 var(--ink); transform: rotate(-10deg); animation: wiggle 2.4s ease-in-out infinite; }
+.app .s { display: inline-block; font-family: var(--display); color: var(--accent); font-size: 1.3em; line-height: 0; padding: 0 .03em; text-shadow: 1px 1px 0 rgba(0,0,0,.3); transform: rotate(-10deg); animation: wiggle 2.4s ease-in-out infinite; }
 @keyframes wiggle { 0%, 100% { transform: rotate(-10deg) scale(1); } 50% { transform: rotate(8deg) scale(1.12); } }
-canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
 
-@media (max-width: 520px) {
-  .card { box-shadow: 6px 6px 0 var(--ink); }
-  .card-body { padding: 20px 16px; }
-  .card-top { padding: 12px 16px; }
-  .bm { padding: 18px 16px; }
+/* bookmark sheet */
+.scrim { position: fixed; inset: 0; background: rgba(10,9,25,.5); z-index: 20; display: none; }
+.sheet { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: min(560px, 100%); max-height: 86%; overflow: auto; background: var(--paper); border-radius: 24px 24px 0 0; padding: 18px 20px 28px; z-index: 21; display: none; }
+.open .scrim, .open .sheet { display: block; }
+.sheet .grab { width: 44px; height: 5px; border-radius: 9px; background: var(--line); margin: 0 auto 12px; }
+.sheet h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 1.8rem; line-height: 1.05; }
+.sheet > p { margin: 6px 0 14px; color: var(--muted); font-weight: 600; }
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.tabs button { font-weight: 800; cursor: pointer; border-radius: 99px; padding: 6px 16px; border: 2px solid var(--ink); background: var(--paper); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: #fff; }
+ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 12px; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 32px 1fr; gap: 12px; align-items: start; }
+ol.steps li::before { content: counter(s); background: var(--accent); color: #fff; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; }
+.key { display: inline-block; background: var(--ink); color: #fff; font-weight: 800; border-radius: 7px; padding: 0 7px; white-space: nowrap; }
+.note { margin: 14px 0 0; font-size: .9rem; color: var(--muted); }
+.done { margin-top: 16px; width: 100%; border: 0; border-radius: 14px; padding: 12px; background: var(--ink); color: #fff; font-weight: 800; cursor: pointer; }
+
+footer { display: none; color: rgba(255,255,255,.75); font-weight: 600; font-size: .9rem; padding: 18px 0 28px; text-align: center; }
+canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 30; }
+
+/* phone: full-screen app with sticky bars */
+@media (max-width: 599px) {
+  .phone { min-height: 100dvh; }
+  .top { position: sticky; top: 0; }
+  .composer { position: sticky; bottom: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .fine.pop, .app .s { animation: none; } * { transition: none !important; } }
+/* tablet and desktop: a framed phone */
+@media (min-width: 600px) {
+  .stage { padding: 28px 16px 0; }
+  .phone { width: 400px; height: min(840px, calc(100dvh - 90px)); min-height: 620px; border: 10px solid #0d0c1d; border-radius: 48px; overflow: hidden; box-shadow: 0 30px 70px rgba(0,0,0,.45); }
+  .status { display: flex; justify-content: space-between; align-items: center; padding: 8px 26px 4px; background: var(--paper); font-size: .8rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .status .bat { display: flex; align-items: center; gap: 5px; color: var(--accent); }
+  .chat { overflow-y: auto; }
+  footer { display: block; }
+}
+@media (prefers-reduced-motion: reduce) { .pop, .sealed, .typing i, .app .s { animation: none; } }
 </style>
 </head>
 <body>
 <canvas id="fx" aria-hidden="true"></canvas>
 
-<header class="wrap">
-  <span class="from">A message from Dad</span>
-  <h1 id="title"><span id="titleText">Answer to your <span class="app">Snap<span class="s">s</span>hat</span> ask</span><span class="dots">...</span></h1>
-  <p class="tag" id="tag"></p>
-</header>
+<div class="stage">
+  <div class="phone">
+    <div class="status" aria-hidden="true">
+      <span id="clock">9:41</span>
+      <span class="bat">3%
+        <svg width="26" height="13" viewBox="0 0 26 13"><rect x="1" y="1" width="21" height="11" rx="3" fill="none" stroke="#1b1a33" stroke-width="1.6"/><rect x="3" y="3" width="2" height="7" rx="1" fill="#ff5a47"/><rect x="23" y="4.5" width="2" height="4" rx="1" fill="#1b1a33"/></svg>
+      </span>
+    </div>
 
-<main class="wrap">
-  <div class="top">
-    <span class="pill" id="dateTag"></span>
-    <span class="pill" id="streak"></span>
-    <span class="pill"><button id="mute" type="button" aria-pressed="false">Sound: on</button></span>
+    <header class="top">
+      <svg class="back" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="avatar" aria-hidden="true">D</div>
+      <div class="who">
+        <h1 id="title">Answer to your <span class="app">Snap<span class="s">s</span>hat</span> ask...</h1>
+        <div class="sub" id="sub">Dad</div>
+      </div>
+      <button class="icon" id="mute" type="button" aria-pressed="false" aria-label="Sound is on. Turn sound off">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="spk" d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path id="wave" d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon" id="saveBtn" type="button" aria-label="Add to your home screen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
+      </button>
+    </header>
+
+    <main class="chat" id="chat" role="log" aria-live="polite"></main>
+
+    <div class="composer" id="composer"></div>
   </div>
+  <footer>Made with love and zero filters.</footer>
+</div>
 
-  <article class="card" aria-labelledby="claim">
-    <div class="card-top">
-      <span class="num" id="num"></span>
-      <span class="cat" id="cat"></span>
-    </div>
-    <div class="card-body">
-      <div class="claim" id="claim"></div>
-      <div class="stars" aria-hidden="true">★★★★★</div>
-      <div class="fine" id="fine" hidden>
-        <div class="lbl">The fine print</div>
-        <p id="twist" aria-live="polite"></p>
-      </div>
-      <div class="row">
-        <button class="btn" id="reveal" type="button">Read the fine print</button>
-        <button class="btn alt" id="copy" type="button" hidden>Copy this reason</button>
-        <span class="copied" id="copied" aria-live="polite"></span>
-      </div>
-      <div class="vote" id="vote" hidden>
-        <p>Convinced yet?</p>
-        <div class="opts" role="group" aria-label="How convinced are you?">
-          <button type="button" data-r="want" aria-pressed="false">Still want it</button>
-          <button type="button" data-r="hmm" aria-pressed="false">Hmm...</button>
-          <button type="button" data-r="fair" aria-pressed="false">Okay, fair point</button>
-        </div>
-        <p class="reaction" id="reaction" aria-live="polite"></p>
-      </div>
-    </div>
-  </article>
-
-  <p class="closed">
-    <span id="closedText"></span>
-    <span class="big" id="countdown"></span>
-    <small>One reason a day. Dad's rules.</small>
-  </p>
-
-  <section class="bm" aria-labelledby="bmTitle">
+<div id="sheetWrap">
+  <div class="scrim" id="scrim"></div>
+  <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="bmTitle">
+    <div class="grab"></div>
     <h2 id="bmTitle">Bookmark me</h2>
     <p>Put this on your home screen so tomorrow's reason is one tap away.</p>
     <div class="tabs" role="tablist" aria-label="Choose your phone">
@@ -159,8 +175,8 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
         <li><span>Open this page in <b>Safari</b>.</span></li>
         <li><span>Tap the <span class="key">•••</span> button next to the address bar, then tap <span class="key">Share</span>. On older iPhones, tap the Share button (a square with an arrow pointing up) at the bottom.</span></li>
         <li><span>Scroll down and tap <span class="key">Add to Home Screen</span>.</span></li>
-        <li><span>If you see <b>Open as Web App</b>, switch it off so it opens in Safari like a normal bookmark.</span></li>
-        <li><span>Name it "Dad's Answer" and tap <span class="key">Add</span>. Done.</span></li>
+        <li><span>Leave <b>Open as Web App</b> on, so it opens full-screen like a real app.</span></li>
+        <li><span>Name it "Dad's Answer" and tap <span class="key">Add</span>.</span></li>
       </ol>
     </div>
     <div role="tabpanel" id="panel-android" aria-labelledby="tab-android" hidden>
@@ -168,15 +184,14 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
         <li><span>Open this page in <b>Chrome</b>.</span></li>
         <li><span>Tap the <span class="key">⋮</span> menu in the top-right corner.</span></li>
         <li><span>Tap <span class="key">Add to home screen</span>. On some phones it's called <b>Install</b> or sits under <b>Add to…</b>.</span></li>
-        <li><span>If it asks, choose <span class="key">Create shortcut</span>.</span></li>
-        <li><span>Name it "Dad's Answer" and tap <span class="key">Add</span>. Done.</span></li>
+        <li><span>If it asks, choose <span class="key">Install</span> or <span class="key">Create shortcut</span>.</span></li>
+        <li><span>Name it "Dad's Answer" and tap <span class="key">Add</span>.</span></li>
       </ol>
     </div>
-    <p class="note">Opened this from another app's mini-browser? Tap its menu and choose "Open in browser" first, then follow the steps.</p>
+    <p class="note">Opened this from another app's mini-browser? Tap its menu and choose "Open in browser" first.</p>
+    <button class="done" id="closeSheet" type="button">Got it</button>
   </section>
-</main>
-
-<footer class="wrap">Made with love and zero filters.</footer>
+</div>
 
 <script>
 /* App name used everywhere on the page. Change to "Snapchat" here if you prefer. */
@@ -552,17 +567,17 @@ var REASONS = [
 ["Snap Map","Snap Map shows off everyone's Bitmoji outfits.","Your Bitmoji is dressed for a party. You're in pajamas eating cereal."]
 ];
 
+var VOTES = { want: "Still want it", hmm: "Hmm...", fair: "Okay, fair point" };
 var REACTIONS = {
-  want: ["Noted. There's another reason tomorrow.", "Bold. Respect. See you tomorrow.", "That's fine. Dad has 364 more of these."],
+  want: ["Noted. There's another reason tomorrow.", "Bold. Respect. See you tomorrow.", "That's fine. I have 364 more of these."],
   hmm: ["\"Hmm\" is a great start.", "Hmm detected. Dad is pleased.", "Thinking is allowed. Encouraged, even."],
-  fair: ["Dad is doing a small victory dance.", "Screenshot this moment. Wait, no.", "This goes in Dad's Memories. The real kind."]
+  fair: ["I'm doing a small victory dance right now.", "Screenshot this moment. Wait, no.", "This goes in my Memories. The real kind."]
 };
 
 var MONTH = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 var DOW = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 function $(id) { return document.getElementById(id); }
 function fill(s) { return s.replace(/\{APP\}/g, APP); }
-/* Plain-text version for copying and the browser tab: capital S stands in for the big red one. */
 function plain(s) { return fill(s).split(APP).join(APP === "Snapshat" ? "SnapShat" : APP); }
 function appNode() {
   var w = document.createElement("span"); w.className = "app";
@@ -575,11 +590,13 @@ function appNode() {
 function setRich(el, str) {
   el.textContent = "";
   fill(str).split(APP).forEach(function (part, i) { if (i) el.appendChild(appNode()); if (part) el.appendChild(document.createTextNode(part)); });
+  return el;
 }
+function make(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function dayNum(d) { return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000); }
 var N = REASONS.length, START_DAY = dayNum(START);
+var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/* Fixed shuffled order (same for everyone), with the streak reason first. */
 var ORDER = (function () {
   var a = REASONS.map(function (_, i) { return i; }), s = 20261127;
   function rnd() { s |= 0; s = s + 0x6D2B79F5 | 0; var t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
@@ -592,42 +609,144 @@ function slot(day) { return (((day - START_DAY) % N) + N) % N; }
 function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 
-var today, idx, muted = false;
+var chat = $("chat"), composer = $("composer");
+var today, n, idx, seen, vote, endnote, busy = false, muted = false;
 
 function updateStreak() {
   var last = parseInt(load("dr-last"), 10), s = parseInt(load("dr-streak"), 10) || 0;
   if (last !== today) { s = (last === today - 1) ? s + 1 : 1; }
   if (!s) s = 1;
   store("dr-last", String(today)); store("dr-streak", String(s));
-  $("streak").textContent = s === 1 ? "Day 1 of your streak. No app needed." : s + "-day streak. No app needed.";
+  $("sub").textContent = "Dad · " + s + "-day streak · no app needed";
 }
 
-function render(animate) {
+function lockIcon() {
+  var d = document.createElement("span");
+  d.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8 10V7a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  return d.firstChild;
+}
+function scrollEnd(node) {
+  node = node || chat.lastElementChild;
+  if (node && node.scrollIntoView) node.scrollIntoView({ block: "end", behavior: reduce ? "auto" : "smooth" });
+}
+function addBefore(node) { if (endnote && endnote.parentNode === chat) chat.insertBefore(node, endnote); else chat.appendChild(node); return node; }
+
+function fineBubble(animate) {
+  var r = REASONS[idx], b = make("div", "fine" + (animate ? " pop" : ""));
+  b.appendChild(make("div", "lbl", "The fine print"));
+  b.appendChild(setRich(make("p"), r[2]));
+  var c = make("button", "copy", "Copy this reason"); c.type = "button";
+  c.addEventListener("click", function () {
+    var text = plain("Reason #" + (n + 1) + " to get {APP}: " + r[1] + "\nThe fine print: " + r[2]);
+    function ok() { c.textContent = "Copied"; }
+    function no() { c.textContent = "Couldn't copy. Select the text instead."; }
+    try { navigator.clipboard.writeText(text).then(ok, no); } catch (e) { no(); }
+  });
+  b.appendChild(c);
+  return b;
+}
+function typingBubble() { var t = make("div", "typing"); t.setAttribute("aria-label", "Dad is typing"); t.appendChild(make("i")); t.appendChild(make("i")); t.appendChild(make("i")); return t; }
+function reactionText(v) { var list = REACTIONS[v]; return list[((today % list.length) + list.length) % list.length]; }
+
+function makeEndnote() {
+  endnote = make("div"); endnote.style.display = "contents";
+  var c = make("div", "sys big"); c.id = "countdown"; endnote.appendChild(c);
+  endnote.appendChild(make("div", "sys", "One reason a day. Dad's rules."));
+  return endnote;
+}
+
+function renderComposer() {
+  composer.textContent = "";
+  if (seen && !vote) {
+    var chips = make("div", "chips"); chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Reply to Dad");
+    Object.keys(VOTES).forEach(function (k) {
+      var b = make("button", null, VOTES[k]); b.type = "button";
+      b.addEventListener("click", function () { sendVote(k); });
+      chips.appendChild(b);
+    });
+    composer.appendChild(chips);
+  } else {
+    var box = make("div", "nope"); box.appendChild(lockIcon());
+    box.appendChild(document.createTextNode(seen ? "Only Dad can send messages here." : "Open the fine print to reply."));
+    composer.appendChild(box);
+  }
+}
+
+function build() {
   var now = new Date();
-  today = dayNum(now);
-  var n = slot(today); idx = ORDER[n];
-  var r = REASONS[idx], shown = load("dr-seen") === String(today);
-  $("dateTag").textContent = DOW[now.getDay()] + ", " + MONTH[now.getMonth()] + " " + now.getDate();
-  setRich($("num"), "Reason #" + (n + 1) + " to get {APP}");
-  $("cat").textContent = r[0];
-  setRich($("claim"), r[1]);
-  setRich($("twist"), r[2]);
-  var f = $("fine"); f.hidden = !shown; f.classList.remove("pop");
-  if (shown && animate) { void f.offsetWidth; f.classList.add("pop"); }
-  $("reveal").hidden = shown; $("copy").hidden = !shown; $("vote").hidden = !shown;
-  $("copied").textContent = ""; $("reaction").textContent = "";
-  var v = load("dr-vote-" + today);
-  Array.prototype.forEach.call(document.querySelectorAll(".opts button"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.r === v)); });
-  $("closedText").textContent = shown ? "That's today's reason. Come back tomorrow for another one." : "No skipping ahead. Tomorrow's reason is still loading.";
+  today = dayNum(now); n = slot(today); idx = ORDER[n];
+  seen = load("dr-seen") === String(today);
+  vote = load("dr-vote-" + today);
+  if (!VOTES[vote]) vote = null;
+  var r = REASONS[idx];
+  chat.textContent = ""; endnote = null;
+
+  chat.appendChild(make("div", "sys", "Today · " + DOW[now.getDay()] + ", " + MONTH[now.getMonth()] + " " + now.getDate()));
+  chat.appendChild(make("div", "sys", "Tip: tap the bookmark at the top to put this on your home screen."));
+  chat.appendChild(setRich(make("div", "label"), "Reason #" + (n + 1) + " of " + N + " to get {APP}"));
+  var claim = make("div", "msg dad");
+  claim.appendChild(setRich(make("div", "claim"), r[1]));
+  var st = make("div", "stars", "★★★★★"); st.setAttribute("aria-label", "Five stars"); claim.appendChild(st);
+  chat.appendChild(claim);
+  chat.appendChild(make("div", "meta", "Delivered"));
+
+  if (!seen) {
+    var sealed = make("button", "sealed"); sealed.type = "button"; sealed.id = "sealed";
+    sealed.appendChild(lockIcon());
+    var t = make("div"); t.appendChild(make("b", null, "The fine print")); t.appendChild(make("span", null, "Tap to open"));
+    sealed.appendChild(t);
+    sealed.addEventListener("click", reveal);
+    chat.appendChild(sealed);
+  } else {
+    chat.appendChild(fineBubble(false));
+    if (vote) {
+      chat.appendChild(make("div", "msg her", VOTES[vote]));
+      chat.appendChild(make("div", "meta r", "Read"));
+      var d = make("div", "msg dad"); d.textContent = reactionText(vote); chat.appendChild(d);
+    }
+    chat.appendChild(makeEndnote());
+  }
+  renderComposer();
   updateStreak();
+  tickClock();
+}
+
+function reveal() {
+  if (busy) return; busy = true;
+  store("dr-seen", String(today)); seen = true;
+  var s = $("sealed"); if (s) s.remove();
+  var t = chat.appendChild(typingBubble()); scrollEnd(t);
+  setTimeout(function () {
+    t.remove();
+    var f = chat.appendChild(fineBubble(true));
+    chat.appendChild(makeEndnote());
+    rimshot(); confetti(); renderComposer(); tickClock();
+    scrollEnd(); busy = false;
+    var first = composer.querySelector("button"); if (first) first.focus({ preventScroll: true });
+  }, reduce ? 0 : 1100);
+}
+
+function sendVote(k) {
+  if (busy) return; busy = true;
+  store("dr-vote-" + today, k); vote = k; renderComposer();
+  addBefore(make("div", "msg her pop", VOTES[k]));
+  var meta = addBefore(make("div", "meta r", "Delivered"));
+  var t = addBefore(typingBubble()); scrollEnd();
+  setTimeout(function () {
+    meta.textContent = "Read"; t.remove();
+    var d = make("div", "msg dad pop"); d.textContent = reactionText(k); addBefore(d);
+    scrollEnd(); busy = false;
+  }, reduce ? 0 : 900);
 }
 
 function tickClock() {
   var now = new Date(), mid = new Date(now); mid.setHours(24, 0, 0, 0);
-  if (dayNum(now) !== today) render(false);
+  if (today != null && dayNum(now) !== today) { build(); return; }
+  var h12 = now.getHours() % 12 || 12; $("clock").textContent = h12 + ":" + String(now.getMinutes()).padStart(2, "0");
+  var c = $("countdown"); if (!c) return;
   var s = Math.max(0, Math.floor((mid - now) / 1000));
   var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
-  $("countdown").textContent = "Next reason in " + h + "h " + String(m).padStart(2, "0") + "m " + String(sec).padStart(2, "0") + "s";
+  c.textContent = "Next reason from Dad in " + h + "h " + String(m).padStart(2, "0") + "m " + String(sec).padStart(2, "0") + "s";
 }
 
 /* ba-dum-tss */
@@ -652,7 +771,9 @@ function rimshot() {
   } catch (e) {}
 }
 $("mute").addEventListener("click", function () {
-  muted = !muted; this.setAttribute("aria-pressed", String(muted)); this.textContent = "Sound: " + (muted ? "off" : "on");
+  muted = !muted; this.setAttribute("aria-pressed", String(muted));
+  this.setAttribute("aria-label", muted ? "Sound is off. Turn sound on" : "Sound is on. Turn sound off");
+  $("wave").style.display = muted ? "none" : "";
 });
 
 /* confetti */
@@ -660,9 +781,9 @@ var cv = $("fx"), cx = cv.getContext("2d"), bits = [], raf = 0;
 function size() { cv.width = innerWidth; cv.height = innerHeight; }
 addEventListener("resize", size); size();
 function confetti() {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  var cols = ["#fffc00", "#ff3b5c", "#2fd28a", "#111111", "#ffffff"];
-  for (var i = 0; i < 110; i++) bits.push({ x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .4,
+  if (reduce) return;
+  var cols = ["#ff5a47", "#0f9e92", "#ffc94d", "#1b1a33", "#ffffff"];
+  for (var i = 0; i < 110; i++) bits.push({ x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .45,
     vx: (Math.random() - .5) * 14, vy: -Math.random() * 13 - 3, r: Math.random() * 6 + 4, c: cols[i % cols.length],
     a: Math.random() * 6, va: (Math.random() - .5) * .4, life: 0 });
   if (!raf) raf = requestAnimationFrame(step);
@@ -678,23 +799,13 @@ function step() {
   raf = bits.length ? requestAnimationFrame(step) : 0;
 }
 
-$("reveal").addEventListener("click", function () {
-  store("dr-seen", String(today)); rimshot(); confetti(); render(true); $("copy").focus();
-});
-Array.prototype.forEach.call(document.querySelectorAll(".opts button"), function (b) {
-  b.addEventListener("click", function () {
-    store("dr-vote-" + today, b.dataset.r);
-    Array.prototype.forEach.call(document.querySelectorAll(".opts button"), function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-    var list = REACTIONS[b.dataset.r]; $("reaction").textContent = list[Math.floor(Math.random() * list.length)];
-  });
-});
-$("copy").addEventListener("click", function () {
-  var r = REASONS[idx], text = plain($("num").textContent) + ": " + plain(r[1]) + "\nThe fine print: " + plain(r[2]), note = $("copied");
-  function ok() { note.textContent = "Copied."; }
-  function no() { note.textContent = "Couldn't copy. Select the text and copy it."; }
-  try { navigator.clipboard.writeText(text).then(ok, no); } catch (e) { no(); }
-});
-
+/* bookmark sheet */
+function openSheet() { $("sheetWrap").classList.add("open"); $("closeSheet").focus(); }
+function closeSheet() { $("sheetWrap").classList.remove("open"); $("saveBtn").focus(); }
+$("saveBtn").addEventListener("click", openSheet);
+$("closeSheet").addEventListener("click", closeSheet);
+$("scrim").addEventListener("click", closeSheet);
+addEventListener("keydown", function (e) { if (e.key === "Escape" && $("sheetWrap").classList.contains("open")) closeSheet(); });
 function pick(which) {
   ["ios", "android"].forEach(function (k) {
     $("tab-" + k).setAttribute("aria-selected", String(k === which));
@@ -705,11 +816,9 @@ $("tab-ios").addEventListener("click", function () { pick("ios"); });
 $("tab-android").addEventListener("click", function () { pick("android"); });
 if (/android/i.test(navigator.userAgent)) pick("android");
 
-setRich($("titleText"), "Answer to your {APP} ask");
-setRich($("tag"), "You asked for {APP}. Here's one great reason to get it, every day. Be sure to read the fine print.");
+setRich($("title"), "Answer to your {APP} ask...");
 document.title = plain("Answer to Your {APP} Ask");
-render(false);
-tickClock();
+build();
 setInterval(tickClock, 1000);
 </script>
 </body>
