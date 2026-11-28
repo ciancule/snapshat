@@ -109,6 +109,8 @@ ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: g
 ol.steps li { counter-increment: s; display: grid; grid-template-columns: 32px 1fr; gap: 12px; align-items: start; }
 ol.steps li::before { content: counter(s); background: #ff5a47; color: #fff; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; }
 .key { display: inline-block; background: #1b1a33; color: #fff; font-weight: 800; border-radius: 7px; padding: 0 7px; white-space: nowrap; }
+.key.ic { display: inline-flex; align-items: center; gap: 5px; vertical-align: -5px; padding: 3px 7px; }
+.key.ic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .note { margin: 14px 0 0; font-size: .9rem; color: #74728a; }
 .done { margin-top: 16px; width: 100%; border: 0; border-radius: 14px; padding: 12px; background: #1b1a33; color: #fff; font-weight: 800; cursor: pointer; }
 
@@ -221,23 +223,23 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
     </div>
     <div role="tabpanel" id="panel-ios" aria-labelledby="tab-ios">
       <ol class="steps">
-        <li><span>Open this page in <b>Safari</b>.</span></li>
-        <li><span>Tap the <span class="key">•••</span> button next to the address bar, then tap <span class="key">Share</span>. On older iPhones, tap the Share button (a square with an arrow pointing up) at the bottom.</span></li>
-        <li><span>Scroll down and tap <span class="key">Add to Home Screen</span>.</span></li>
-        <li><span>Leave <b>Open as Web App</b> on, so it opens full-screen like a real app.</span></li>
-        <li><span>Name it "Dad's Answer" and tap <span class="key">Add</span>.</span></li>
+        <li><span>Open this link in <b>Safari</b>.</span></li>
+        <li><span>Tap <span class="key ic" role="img" aria-label="Share button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9H6.5A1.5 1.5 0 005 10.5v9A1.5 1.5 0 006.5 21h11a1.5 1.5 0 001.5-1.5v-9A1.5 1.5 0 0017.5 9h-2"/><path d="M12 15V3"/><path d="M8.5 6.5L12 3l3.5 3.5"/></svg></span> at the bottom of the screen. Don't see it? Tap <span class="key">•••</span> next to the address bar first, then <span class="key ic" role="img" aria-label="Share button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9H6.5A1.5 1.5 0 005 10.5v9A1.5 1.5 0 006.5 21h11a1.5 1.5 0 001.5-1.5v-9A1.5 1.5 0 0017.5 9h-2"/><path d="M12 15V3"/><path d="M8.5 6.5L12 3l3.5 3.5"/></svg></span>.</span></li>
+        <li><span>Scroll down and tap <span class="key ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M12 8.5v7M8.5 12h7"/></svg>Add to Home Screen</span>.</span></li>
+        <li><span>Keep <b>Open as Web App</b> switched on, so it opens like a real app.</span></li>
+        <li><span>Tap <span class="key">Add</span>. Done.</span></li>
       </ol>
+      <p class="note">Don't see Add to Home Screen? Scroll to the very bottom of that list, tap <b>Edit Actions</b>, and add it.</p>
     </div>
     <div role="tabpanel" id="panel-android" aria-labelledby="tab-android" hidden>
       <ol class="steps">
-        <li><span>Open this page in <b>Chrome</b>.</span></li>
-        <li><span>Tap the <span class="key">⋮</span> menu in the top-right corner.</span></li>
-        <li><span>Tap <span class="key">Add to home screen</span>. On some phones it's called <b>Install</b> or sits under <b>Add to…</b>.</span></li>
-        <li><span>If it asks, choose <span class="key">Install</span> or <span class="key">Create shortcut</span>.</span></li>
-        <li><span>Name it "Dad's Answer" and tap <span class="key">Add</span>.</span></li>
+        <li><span>Open this link in <b>Chrome</b>.</span></li>
+        <li><span>Tap <span class="key">⋮</span> in the top-right corner.</span></li>
+        <li><span>Tap <span class="key">Install and create shortcut</span>. On some phones it still says <b>Add to Home screen</b>.</span></li>
+        <li><span>Tap <span class="key">Create shortcut</span>, then <span class="key">Add</span>. Done.</span></li>
       </ol>
     </div>
-    <p class="note">Opened this from another app's mini-browser? Tap its menu and choose "Open in browser" first.</p>
+    <p class="note">Opened this from Messages, Instagram or another app? If you don't see these buttons, open the link in Safari or Chrome first.</p>
     <button class="done" id="closeSheet" type="button">Got it</button>
   </section>
 </div>
