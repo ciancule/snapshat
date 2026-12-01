@@ -260,6 +260,8 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
 var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
+/* Version stamp. Each new version hides today's fine print and reply again, so changes show right away. */
+var BUILD = "20261201150258";
 /* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
 var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 /* Face filter engine (runs on the phone; nothing is uploaded). */
@@ -1378,6 +1380,12 @@ $("tab-ios").addEventListener("click", function () { pick("ios"); });
 $("tab-android").addEventListener("click", function () { pick("android"); });
 if (/android/i.test(navigator.userAgent)) pick("android");
 
+(function resetOnNewVersion() {
+  if (load("dr-build") === BUILD) return;
+  var t = dayNum(new Date());
+  try { ["dr-seen", "dr-vote-" + t, "dr-vote-at-" + t].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+  store("dr-build", BUILD);
+})();
 setRich($("title"), "Answer to your {APP} ask...");
 document.title = plain("Answer to Your {APP} Ask");
 build();
