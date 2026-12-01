@@ -635,11 +635,48 @@ var REASONS = [
 ["Snap Map","Snap Map shows off everyone's Bitmoji outfits.","Your Bitmoji is dressed for a party. You're in pajamas eating cereal."]
 ];
 
-var VOTES = { want: "Still want it", hmm: "Hmm...", fair: "Okay, fair point" };
+var VOTES = { meh: "Meh", better: "Do better!", lame: "Lamest thing I've ever heard", omg: "OMG!" };
 var REACTIONS = {
-  want: ["Noted. There's another reason tomorrow.", "Bold. Respect. See you tomorrow.", "That's fine. I have plenty more of these."],
-  hmm: ["\"Hmm\" is a great start.", "Hmm detected. Dad is pleased.", "Thinking is allowed. Encouraged, even."],
-  fair: ["I'm doing a small victory dance right now.", "Screenshot this moment. Wait, no.", "This goes in my Memories. The real kind."]
+  meh: [
+    "Meh? That's exactly how I rate Snapshat. Glad we agree.",
+    "\"Meh\" is still more than Snapshat gets out of me.",
+    "Meh is fine. Tomorrow's reason has been hitting the gym.",
+    "Meh. Same face I make when you say \"just five more minutes.\"",
+    "Meh, noted. Filed right next to your room-cleaning effort.",
+    "A \"meh\" from a teenager is basically a standing ovation. Thank you, thank you.",
+    "Meh is a bold review from someone who hasn't seen tomorrow's reason yet.",
+    "I'll take meh. That's one level above \"ugh, Dad.\""
+  ],
+  better: [
+    "Do better? I'm a dad. This IS me doing better.",
+    "I'll do better when your room does better.",
+    "Bold request from someone whose streak is a picture of a ceiling.",
+    "Noted. I filed a complaint with myself. I rejected it.",
+    "Better is coming tomorrow. Probably. No promises. Some promises.",
+    "I'll pass that along to the writer. He's sitting right here. He says no.",
+    "Fine. Tomorrow's reason will be so good you'll need to sit down. You're already sitting. See? It's working.",
+    "Do better? I peaked at that one perfect pancake. It's all downhill from here."
+  ],
+  lame: [
+    "Lamest thing you've ever heard? You clearly haven't heard me sing in the car. Yet.",
+    "The bar was on the floor and I brought a shovel.",
+    "Lamest ever? Then my work here is done. That's literally the job description.",
+    "Lame is my love language.",
+    "Lamest thing you've ever heard? Snapshat's privacy settings would like a word.",
+    "I'm putting \"Lamest thing she's ever heard\" on a mug. Thanks for the merch idea.",
+    "Lame? This reason was handcrafted by a professional dad. Show some respect.",
+    "Lamest ever is a record. Records are achievements. I'll take it."
+  ],
+  omg: [
+    "OMG is right. Screenshot this. Wait, no. That's how Snapshat gets you.",
+    "OMG! Did I just win? I'm telling Mom I won.",
+    "OMG! Okay, okay. Autographs after dinner.",
+    "OMG! This is going in my Memories. The real kind, on the fridge.",
+    "OMG! Hold on, I need to sit down. Too much success at once.",
+    "OMG! Careful, your streak might get jealous.",
+    "OMG! I knew it. Dad: 1. Snapshat: 0.",
+    "OMG! I'm doing my victory dance right now. You can't see it. Be grateful."
+  ]
 };
 var BOT_INTRO = "Dad-bot is an AI that jokes like Dad. For real stuff, talk to real Dad.";
 
@@ -730,7 +767,7 @@ function fineCard(animate) {
   });
   b.appendChild(c); return b;
 }
-function reactionText(v) { var list = REACTIONS[v]; return list[((today % list.length) + list.length) % list.length]; }
+function reactionText(v) { var list = REACTIONS[v], k = today * 5 + 3; return list[((k % list.length) + list.length) % list.length]; }
 function makeEndnote() {
   endnote = make("div"); endnote.style.display = "contents";
   var c = make("div", "sys"); c.id = "countdown"; endnote.appendChild(c);
