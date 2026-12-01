@@ -762,7 +762,7 @@ function renderDock() {
     var plus = make("button", "round plus"); plus.type = "button"; plus.setAttribute("aria-label", "Add a photo");
     plus.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
     plus.disabled = busy;
-    plus.addEventListener("click", function () { openSheet("plusSheet"); });
+    plus.addEventListener("click", function () { openSheet("plusSheet"); startFaceWorker(); });
     var ta = make("textarea"); ta.id = "askInput"; ta.rows = 1; ta.maxLength = 400; ta.placeholder = pending ? "Add a message (optional)" : "Message Dad-bot...";
     ta.setAttribute("aria-label", "Message Dad-bot"); ta.disabled = busy;
     var go = make("button", "round send"); go.type = "submit"; go.setAttribute("aria-label", "Send");
@@ -954,25 +954,79 @@ var FILTERS = [
   { id: "hearts", icon: "😍", label: "Hearts" },
   { id: "dad", icon: "🥸", label: "Dad mode" }
 ];
-var faceLM = null, faceLoading = null, camStream = null, camFacing = "user", camOn = false, camRAF = 0;
+var camStream = null, camFacing = "user", camOn = false, camRAF = 0;
 var filterId = "kitty", lastFaces = [], lastVT = -1, shotBlob = null;
 var camVideo = $("camVideo"), camCanvas = $("camCanvas"), camCtx = camCanvas.getContext("2d");
 
-function loadFaceModel() {
-  if (faceLM) return Promise.resolve(faceLM);
-  if (faceLoading) return faceLoading;
-  faceLoading = import(MP_BASE + "/vision_bundle.mjs").then(function (vision) {
-    return vision.FilesetResolver.forVisionTasks(MP_BASE + "/wasm").then(function (files) {
-      function create(delegate) {
-        return vision.FaceLandmarker.createFromOptions(files, {
-          baseOptions: { modelAssetPath: MP_MODEL, delegate: delegate }, runningMode: "VIDEO", numFaces: 3
-        });
-      }
-      return create("GPU").catch(function () { return create("CPU"); });
-    });
-  }).then(function (lm) { faceLM = lm; return lm; });
-  faceLoading.catch(function () { faceLoading = null; });
-  return faceLoading;
+/* The face tracker runs in a background worker, so loading it never freezes the page.
+   The worker gets a small copy of each frame and sends back only the points the filters use. */
+var NEED = [33, 133, 362, 263, 234, 454, 10, 1, 0, 13, 50, 280];
+var WORKER_SRC = [
+  "var exports = {}, module = { exports: exports };",
+  "var NEED = " + JSON.stringify(NEED) + ", lm = null, ready = false;",
+  "self.onmessage = function (e) {",
+  "  var d = e.data;",
+  "  if (d.type === 'init') {",
+  "    fetch(d.base + '/vision_bundle.cjs').then(function (r) { if (!r.ok) throw new Error('fetch'); return r.text(); }).then(function (code) {",
+  "      (new Function('exports', 'module', code))(exports, module);",
+  "      var V = (module.exports && module.exports.FaceLandmarker) ? module.exports : exports;",
+  "      return V.FilesetResolver.forVisionTasks(d.base + '/wasm').then(function (files) { return [V, files]; });",
+  "    }).then(function (vf) {",
+  "      var V = vf[0], files = vf[1];",
+  "      function create(delegate) { return V.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: d.model, delegate: delegate }, runningMode: 'VIDEO', numFaces: 3 }); }",
+  "      return create('GPU').catch(function () { return create('CPU'); });",
+  "    }).then(function (x) { lm = x; ready = true; postMessage({ type: 'ready' }); }, function () { postMessage({ type: 'error' }); });",
+  "  } else if (d.type === 'frame') {",
+  "    var out = [];",
+  "    if (ready) {",
+  "      try {",
+  "        var r = lm.detectForVideo(d.bmp, d.ts);",
+  "        (r.faceLandmarks || []).forEach(function (f) {",
+  "          var a = new Float32Array(NEED.length * 2);",
+  "          NEED.forEach(function (i, k) { a[2 * k] = f[i].x; a[2 * k + 1] = f[i].y; });",
+  "          out.push(a);",
+  "        });",
+  "      } catch (err) {}",
+  "    }",
+  "    if (d.bmp && d.bmp.close) d.bmp.close();",
+  "    postMessage({ type: 'faces', faces: out });",
+  "  }",
+  "};"
+].join("\n");
+var faceWorker = null, faceReady = false, faceFailed = false, inFlight = false, inFlightAt = 0;
+
+function startFaceWorker() {
+  if (faceWorker || faceFailed) return;
+  try {
+    faceWorker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" })));
+  } catch (e) { faceFailed = true; return; }
+  faceWorker.onmessage = function (e) {
+    var d = e.data;
+    if (d.type === "ready") { faceReady = true; if (camOn) camStatus(""); }
+    else if (d.type === "error") { faceFailed = true; if (camOn) camStatus("Filters couldn't load. Plain photos still work."); }
+    else if (d.type === "faces") { inFlight = false; lastFaces = smoothFaces(d.faces.map(toPoints)); }
+  };
+  faceWorker.onerror = function () { faceFailed = true; inFlight = false; if (camOn) camStatus("Filters couldn't load. Plain photos still work."); };
+  faceWorker.postMessage({ type: "init", base: MP_BASE, model: MP_MODEL });
+}
+function toPoints(a) { var lm = []; NEED.forEach(function (i, k) { lm[i] = { x: a[2 * k], y: a[2 * k + 1] }; }); return lm; }
+function smoothFaces(faces) {
+  if (faces.length !== lastFaces.length) return faces;
+  return faces.map(function (f, j) {
+    var prev = lastFaces[j], out = [];
+    NEED.forEach(function (i) { out[i] = { x: prev[i].x * .35 + f[i].x * .65, y: prev[i].y * .35 + f[i].y * .65 }; });
+    return out;
+  });
+}
+function sendFrame(v, w, h) {
+  inFlight = true; inFlightAt = performance.now();
+  var dw = Math.min(480, w), dh = Math.round(dw * h / w);
+  var make = function () { return createImageBitmap(v, { resizeWidth: dw, resizeHeight: dh, resizeQuality: "low" }); };
+  var p; try { p = make(); } catch (e) { p = Promise.reject(e); }
+  p.catch(function () { return createImageBitmap(v); }).then(function (bmp) {
+    if (!faceWorker) { if (bmp.close) bmp.close(); inFlight = false; return; }
+    faceWorker.postMessage({ type: "frame", bmp: bmp, ts: performance.now() }, [bmp]);
+  }, function () { inFlight = false; });
 }
 
 function P(lm, i, w, h) { return { x: lm[i].x * w, y: lm[i].y * h }; }
@@ -1126,7 +1180,7 @@ function buildStrip() {
     var dot = make("span", "dot", fl.icon); dot.setAttribute("aria-hidden", "true");
     b.appendChild(dot); b.appendChild(make("span", null, fl.label));
     b.addEventListener("click", function () {
-      filterId = fl.id;
+      filterId = fl.id; lastFaces = [];
       Array.prototype.forEach.call(strip.children, function (x) { x.setAttribute("aria-pressed", String(x === b)); });
       b.scrollIntoView({ inline: "center", block: "nearest", behavior: reduce ? "auto" : "smooth" });
     });
@@ -1146,10 +1200,8 @@ function camLoop() {
     camCtx.save();
     if (camFacing === "user") { camCtx.translate(w, 0); camCtx.scale(-1, 1); }
     camCtx.drawImage(v, 0, 0, w, h);
-    if (faceLM && filterId !== "none" && v.currentTime !== lastVT) {
-      lastVT = v.currentTime;
-      try { lastFaces = faceLM.detectForVideo(v, performance.now()).faceLandmarks || []; } catch (e) { lastFaces = []; }
-    }
+    if (inFlight && performance.now() - inFlightAt > 1500) inFlight = false;
+    if (faceReady && !inFlight && filterId !== "none" && v.currentTime !== lastVT) { lastVT = v.currentTime; sendFrame(v, w, h); }
     if (filterId !== "none") lastFaces.forEach(function (lm) { try { drawFilter(camCtx, lm, w, h, filterId); } catch (e) {} });
     camCtx.restore();
   }
@@ -1160,10 +1212,10 @@ function openCam() {
   buildStrip(); camOn = true; lastFaces = [];
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camStatus("This browser can't open the camera here."); return; }
   camStatus("Starting camera...");
+  startFaceWorker();
   startStream().then(function () {
-    camStatus(faceLM ? "" : "Loading filters...");
+    camStatus(faceReady ? "" : faceFailed ? "Filters couldn't load. Plain photos still work." : "Loading filters...");
     cancelAnimationFrame(camRAF); camLoop();
-    loadFaceModel().then(function () { camStatus(""); }, function () { camStatus("Filters couldn't load. Plain photos still work."); });
   }, function () {
     camStatus("Camera blocked. Allow camera access for this site, then try again.");
   });
