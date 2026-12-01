@@ -52,7 +52,7 @@ button { font: inherit; color: inherit; }
 
 /* chat */
 .chat { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 14px 12px 18px; }
-.chat > * { scroll-margin-bottom: 90px; }
+.chat > *, .chat .sys { scroll-margin-bottom: 90px; }
 .sys { align-self: center; background: var(--sys); color: var(--sysText); font-size: .78rem; font-weight: 700; padding: 4px 11px; border-radius: 99px; text-align: center; max-width: 92%; }
 .sys.big { background: var(--bigBg); color: var(--bigText); font-size: .9rem; font-variant-numeric: tabular-nums; padding: 6px 14px; }
 .label { font-family: var(--labelFont); font-size: .72rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin: 8px 0 -3px 10px; }
@@ -89,6 +89,14 @@ button { font: inherit; color: inherit; }
 .chips button:hover { background: var(--chip); color: var(--paper); }
 .nope { display: flex; align-items: center; gap: 8px; background: var(--field); border-radius: 99px; padding: 11px 15px; color: var(--muted); font-size: .9rem; font-weight: 700; }
 .nope svg { width: 16px; height: 16px; flex: none; }
+.ask { display: flex; gap: 8px; align-items: center; }
+.ask input { flex: 1; min-width: 0; font: inherit; font-size: 1rem; color: var(--headText); background: var(--field); border: 2px solid var(--line); border-radius: 99px; padding: 10px 15px; }
+.ask input::placeholder { color: var(--muted); }
+.ask input:focus { outline: none; border-color: var(--accent); }
+.ask button { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent); color: var(--avatarText); display: grid; place-items: center; cursor: pointer; }
+.ask button:disabled { opacity: .45; cursor: default; }
+.ask button svg { width: 20px; height: 20px; }
+.meta.bot { margin-top: -3px; }
 
 /* the swapped letter */
 .app { white-space: nowrap; }
@@ -249,6 +257,8 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
 var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
+/* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
+var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 
 var REASONS = [
 ["Streaks","You'll have a 400-day streak!","With someone you've never actually talked to."],
@@ -840,6 +850,7 @@ function lockIcon() {
 }
 function scrollEnd(node) {
   node = node || chat.lastElementChild;
+  while (node && getComputedStyle(node).display === "contents") node = node.lastElementChild;
   if (node && node.scrollIntoView) node.scrollIntoView({ block: "end", behavior: reduce ? "auto" : "smooth" });
 }
 function addBefore(node) { if (endnote && endnote.parentNode === chat) chat.insertBefore(node, endnote); else chat.appendChild(node); return node; }
@@ -868,6 +879,62 @@ function makeEndnote() {
   return endnote;
 }
 
+
+/* ===== Dad-bot chat ===== */
+var BOT_INTRO = "Dad-bot is an AI that jokes like Dad. For real stuff, talk to real Dad.";
+var chatLog = [];
+function deviceId() {
+  var d = load("dr-device");
+  if (!d) { d = Math.random().toString(36).slice(2) + Date.now().toString(36); store("dr-device", d); }
+  return d;
+}
+function loadChat() { try { var a = JSON.parse(load("dr-chat-" + today) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function saveChat() { store("dr-chat-" + today, JSON.stringify(chatLog.slice(-40))); }
+function chatOn() { return !!DADBOT_URL && seen && !!vote; }
+function botBubble(text, animate) {
+  var d = make("div", "msg dad" + (animate ? " pop" : "")); d.textContent = text; return d;
+}
+function renderChatLog() {
+  if (!chatOn()) return;
+  addBefore(make("div", "sys", BOT_INTRO));
+  chatLog.forEach(function (m) {
+    if (m.role === "user") addBefore(make("div", "msg her", m.content));
+    else { addBefore(botBubble(m.content, false)); addBefore(make("div", "meta bot", "Dad-bot · AI")); }
+  });
+}
+function sendChat(text) {
+  text = text.trim().slice(0, 400);
+  if (!text || busy) return;
+  busy = true;
+  chatLog.push({ role: "user", content: text }); saveChat();
+  addBefore(make("div", "msg her pop", text));
+  var t = addBefore(typingBubble()); scrollEnd();
+  renderComposer();
+  var r = REASONS[idx], ctrl = ("AbortController" in window) ? new AbortController() : null;
+  var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 25000);
+  fetch(DADBOT_URL.replace(/\/+$/, "") + "/chat", {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal: ctrl ? ctrl.signal : undefined,
+    body: JSON.stringify({ device: deviceId(), messages: chatLog.slice(-12), context: { claim: plain(r[1]), fine: plain(r[2]) } })
+  }).then(function (res) {
+    return res.json().catch(function () { return {}; }).then(function (j) { return { status: res.status, j: j }; });
+  }).then(function (o) {
+    t.remove();
+    if (o.status === 200 && o.j.reply) {
+      chatLog.push({ role: "assistant", content: o.j.reply }); saveChat();
+      addBefore(botBubble(o.j.reply, true)); addBefore(make("div", "meta bot", "Dad-bot · AI"));
+    } else {
+      chatLog.pop(); saveChat();
+      addBefore(make("div", "sys", o.status === 429 ? "Dad-bot needs a break. Try again in a little while." : "Dad-bot is napping. Try again in a minute."));
+    }
+  }).catch(function () {
+    t.remove(); chatLog.pop(); saveChat();
+    addBefore(make("div", "sys", "Dad-bot is napping. Try again in a minute."));
+  }).then(function () {
+    clearTimeout(timer); busy = false; renderComposer(); scrollEnd();
+    var i = composer.querySelector("input"); if (i) i.focus({ preventScroll: true });
+  });
+}
+
 function renderComposer() {
   composer.textContent = "";
   if (seen && !vote) {
@@ -878,6 +945,15 @@ function renderComposer() {
       chips.appendChild(b);
     });
     composer.appendChild(chips);
+  } else if (chatOn()) {
+    var f = make("form", "ask"); f.setAttribute("aria-label", "Message Dad-bot");
+    var inp = make("input"); inp.type = "text"; inp.id = "askInput"; inp.maxLength = 400; inp.autocomplete = "off";
+    inp.placeholder = "Message Dad-bot..."; inp.setAttribute("aria-label", "Message Dad-bot"); inp.disabled = busy;
+    var go = make("button"); go.type = "submit"; go.setAttribute("aria-label", "Send"); go.disabled = busy;
+    go.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    f.appendChild(inp); f.appendChild(go);
+    f.addEventListener("submit", function (e) { e.preventDefault(); var v = inp.value; inp.value = ""; sendChat(v); });
+    composer.appendChild(f);
   } else {
     var box = make("div", "nope"); box.appendChild(lockIcon());
     box.appendChild(document.createTextNode(seen ? "Only Dad can send messages here." : "Open the fine print to reply."));
@@ -891,6 +967,7 @@ function build() {
   seen = load("dr-seen") === String(today);
   vote = load("dr-vote-" + today);
   if (!VOTES[vote]) vote = null;
+  chatLog = loadChat();
   var r = REASONS[idx];
   applyTheme(themeForDay(today));
   chat.textContent = ""; endnote = null;
@@ -919,6 +996,7 @@ function build() {
       var d = make("div", "msg dad"); d.textContent = reactionText(vote); chat.appendChild(d);
     }
     chat.appendChild(makeEndnote());
+    renderChatLog();
   }
   renderComposer();
   updateStreak();
@@ -949,7 +1027,9 @@ function sendVote(k) {
   setTimeout(function () {
     meta.textContent = "Read"; t.remove();
     var d = make("div", "msg dad pop"); d.textContent = reactionText(k); addBefore(d);
-    scrollEnd(); busy = false;
+    busy = false;
+    if (chatOn()) { addBefore(make("div", "sys", BOT_INTRO)); renderComposer(); }
+    scrollEnd();
   }, reduce ? 0 : 900);
 }
 
