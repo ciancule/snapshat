@@ -197,7 +197,7 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
     </button>
     <button type="button" id="optSelfie">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9 14.5c1.6 1.4 4.4 1.4 6 0"/><path d="M9 10h.01M15 10h.01"/><path d="M5 4l1.5 2M19 4l-1.5 2"/></svg>
-      <div><b>Selfie with filters</b><span>Film, noir, golden hour, Y2K sparkles, doodles...</span></div>
+      <div><b>Selfie with filters</b><span>Pencil, manga, anime eyes, galaxy face, rainbow...</span></div>
     </button>
   </div>
 </section>
@@ -261,7 +261,7 @@ var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
 /* Version stamp. Each new version hides today's fine print and reply again, so changes show right away. */
-var BUILD = "20261201151729";
+var BUILD = "20261201204847";
 /* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
 var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 /* Face filter engine (runs on the phone; nothing is uploaded). */
@@ -994,6 +994,15 @@ var FILTERS = [
   { id: "film", label: "Film", swatch: "linear-gradient(135deg,#f6d29a,#b07a52 60%,#5a4036)" },
   { id: "noir", label: "Noir", swatch: "linear-gradient(135deg,#f5f5f5,#6b6b6b 50%,#0d0d0d)" },
   { id: "golden", label: "Golden hour", swatch: "radial-gradient(circle at 28% 28%,#fff0b8,#ffad4d 45%,#c4453c)" },
+  { id: "pencil", label: "Pencil", swatch: "repeating-linear-gradient(135deg,#f4eddf 0 4px,#a9a294 4px 5px)" },
+  { id: "sketch", label: "Color sketch", swatch: "repeating-linear-gradient(135deg,#ffe3c8 0 4px,#9fb3e0 4px 5px)" },
+  { id: "manga", label: "Manga", swatch: "repeating-conic-gradient(#111 0 4deg,#fff 4deg 14deg)" },
+  { id: "anime", label: "Anime eyes", face: true, swatch: "radial-gradient(circle at 42% 40%,#fff 0 12%,#7a5cff 13% 45%,#1d1236 46%)" },
+  { id: "alien", label: "Alien", face: true, colour: true, swatch: "radial-gradient(circle at 35% 35%,#b5ffbf,#2fd14f 60%,#127a2a)" },
+  { id: "ocean", label: "Ocean", face: true, colour: true, swatch: "radial-gradient(circle at 35% 35%,#c7e6ff,#2f7bff 60%,#173f99)" },
+  { id: "galaxy", label: "Galaxy", face: true, colour: true, swatch: "radial-gradient(circle at 30% 30%,#ff9fe0,#b23bff 45%,#2a1060)" },
+  { id: "rainbow", label: "Rainbow", face: true, colour: true, swatch: "conic-gradient(#ff3b3b,#ff9f1a,#ffe23b,#3bd16f,#2fa8ff,#7a5cff,#ff4fd8,#ff3b3b)" },
+  { id: "chrome", label: "Chrome", face: true, colour: true, swatch: "linear-gradient(135deg,#ffffff,#8a8f99 45%,#f4f6fa 60%,#6d727c)" },
   { id: "y2k", label: "Y2K", face: true, swatch: "linear-gradient(135deg,#cfe6ff,#d8b9ff 50%,#ff9ed5)" },
   { id: "butterfly", label: "Butterflies", face: true, swatch: "linear-gradient(135deg,#efdcff,#a9c9ff)" },
   { id: "doodle", label: "Doodle", face: true, swatch: "radial-gradient(circle,#ffffff 0 18%,#2a2a2a 19%)" },
@@ -1007,7 +1016,15 @@ var camVideo = $("camVideo"), camCanvas = $("camCanvas"), camCtx = camCanvas.get
 
 /* The face tracker runs in a background worker, so loading it never freezes the page.
    The worker gets a small copy of each frame and sends back only the points the filters use. */
-var NEED = [33, 133, 362, 263, 234, 454, 10, 1, 0, 13, 50, 280];
+var OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+var EYE_A = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246];
+var EYE_B = [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466];
+var LIPS = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185];
+var NEED = (function () {
+  var seen = {}, out = [];
+  [[33, 133, 362, 263, 234, 454, 10, 1, 0, 13, 50, 280], OVAL, EYE_A, EYE_B, LIPS].forEach(function (g) { g.forEach(function (i) { if (!seen[i]) { seen[i] = 1; out.push(i); } }); });
+  return out;
+})();
 var WORKER_SRC = [
   "var exports = {}, module = { exports: exports };",
   "var NEED = " + JSON.stringify(NEED) + ", lm = null, ready = false;",
@@ -1126,6 +1143,9 @@ function glowFrom(ctx, x, y, r, color) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 }
 function applyGrade(ctx, w, h, id) {
+  if (id === "pencil") { sketch(ctx, w, h, false); return; }
+  if (id === "sketch") { sketch(ctx, w, h, true); return; }
+  if (id === "manga") { manga(ctx, w, h, performance.now()); return; }
   ctx.save();
   if (id === "film") {
     wash(ctx, w, h, "soft-light", "rgba(255,170,90,.5)"); wash(ctx, w, h, "screen", "rgba(70,50,90,.16)");
@@ -1148,6 +1168,8 @@ function applyGrade(ctx, w, h, id) {
   } else if (id === "sunkissed") {
     wash(ctx, w, h, "soft-light", "rgba(255,160,80,.42)");
     ctx.globalCompositeOperation = "screen"; glowFrom(ctx, w, 0, Math.max(w, h) * .7, "rgba(255,190,110,.35)");
+  } else if (id === "anime") {
+    wash(ctx, w, h, "soft-light", "rgba(255,170,210,.25)");
   } else if (id === "doodle" || id === "shades") {
     wash(ctx, w, h, "soft-light", "rgba(255,205,175,.22)");
   }
@@ -1175,6 +1197,183 @@ var FRECKLES = (function () {
   }
   return out;
 })();
+/* --- face colours: fantasy colours only, keeping her natural shading; eyes and mouth stay uncoloured --- */
+var maskC = document.createElement("canvas"), layerC = document.createElement("canvas");
+function ptsOf(lm, idx, sx, sy, mw, mirror) {
+  return idx.map(function (i) { var x = lm[i].x * sx; return { x: mirror ? mw - x : x, y: lm[i].y * sy }; });
+}
+function loopPath(c, pts, scale) {
+  var n = pts.length, cx = 0, cy = 0;
+  pts.forEach(function (p) { cx += p.x; cy += p.y; }); cx /= n; cy /= n;
+  var P = pts.map(function (p) { return { x: cx + (p.x - cx) * (scale || 1), y: cy + (p.y - cy) * (scale || 1) }; });
+  c.moveTo((P[n - 1].x + P[0].x) / 2, (P[n - 1].y + P[0].y) / 2);
+  for (var i = 0; i < n; i++) { var p = P[i], q = P[(i + 1) % n]; c.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2); }
+  c.closePath();
+}
+function softFill(c, drawPath, blur, mw) {
+  /* draws a feathered shape: the shape is drawn off-canvas and only its blurred shadow lands on the canvas */
+  c.save(); c.shadowColor = "#fff"; c.shadowBlur = blur; c.shadowOffsetX = mw * 3; c.fillStyle = "#fff";
+  c.translate(-mw * 3, 0); c.beginPath(); drawPath(); c.fill(); c.restore();
+}
+function faceColor(ctx, faces, w, h, mirror, id, t) {
+  if (!faces.length) return;
+  var k = Math.min(1, 480 / w), mw = Math.round(w * k), mh = Math.round(h * k);
+  if (maskC.width !== mw || maskC.height !== mh) { maskC.width = layerC.width = mw; maskC.height = layerC.height = mh; }
+  var m = maskC.getContext("2d"), L = layerC.getContext("2d");
+  m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = "source-over"; m.clearRect(0, 0, mw, mh);
+  var box = null;
+  faces.forEach(function (lm) {
+    var oval = ptsOf(lm, OVAL, mw, mh, mw, mirror), fw = Math.abs(oval[8].x - oval[28].x) || mw * .3;
+    softFill(m, function () { loopPath(m, oval, .985); }, Math.max(2, fw * .045), mw);
+    m.globalCompositeOperation = "destination-out";
+    softFill(m, function () { loopPath(m, ptsOf(lm, EYE_A, mw, mh, mw, mirror), 1.12); loopPath(m, ptsOf(lm, EYE_B, mw, mh, mw, mirror), 1.12); }, Math.max(1.5, fw * .02), mw);
+    softFill(m, function () { loopPath(m, ptsOf(lm, LIPS, mw, mh, mw, mirror), 1.0); }, Math.max(1.5, fw * .012), mw);
+    m.globalCompositeOperation = "source-over";
+    oval.forEach(function (p) {
+      if (!box) box = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      box.x0 = Math.min(box.x0, p.x); box.y0 = Math.min(box.y0, p.y); box.x1 = Math.max(box.x1, p.x); box.y1 = Math.max(box.y1, p.y);
+    });
+  });
+  function paint(fill, op, alpha) {
+    L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = "source-over"; L.globalAlpha = 1; L.clearRect(0, 0, mw, mh);
+    L.fillStyle = fill; L.fillRect(0, 0, mw, mh);
+    L.globalCompositeOperation = "destination-in"; L.drawImage(maskC, 0, 0);
+    ctx.save(); ctx.globalCompositeOperation = op; ctx.globalAlpha = alpha == null ? 1 : alpha; ctx.drawImage(layerC, 0, 0, w, h); ctx.restore();
+  }
+  var gx = L.createLinearGradient(box.x0, box.y0, box.x1, box.y1);
+  if (id === "alien") { paint("#2fd14f", "color"); paint("#7dff8f", "soft-light", .45); }
+  else if (id === "ocean") { paint("#2f7bff", "color"); paint("#7fd0ff", "soft-light", .45); }
+  else if (id === "rainbow") {
+    ["#ff3b3b", "#ff9f1a", "#ffe23b", "#3bd16f", "#2fa8ff", "#7a5cff", "#ff4fd8"].forEach(function (c, i, a) { gx.addColorStop(i / (a.length - 1), c); });
+    paint(gx, "color"); paint("#ffffff", "soft-light", .25);
+  } else if (id === "galaxy") {
+    gx.addColorStop(0, "#3a1cff"); gx.addColorStop(.5, "#b23bff"); gx.addColorStop(1, "#ff3fa8");
+    paint(gx, "color"); paint("#2a1060", "soft-light", .5);
+    L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = "source-over"; L.clearRect(0, 0, mw, mh);
+    var bw = box.x1 - box.x0, bh = box.y1 - box.y0;
+    STARS.forEach(function (s, i) {
+      var tw = .5 + .5 * Math.abs(Math.sin(t * .002 + i));
+      L.globalAlpha = .55 + .45 * tw; L.fillStyle = "#ffffff";
+      L.beginPath(); L.arc(box.x0 + s[0] * bw, box.y0 + s[1] * bh, Math.max(.6, s[2] * bw * tw), 0, Math.PI * 2); L.fill();
+    });
+    L.globalAlpha = 1; L.globalCompositeOperation = "destination-in"; L.drawImage(maskC, 0, 0);
+    ctx.save(); ctx.drawImage(layerC, 0, 0, w, h); ctx.restore();
+  } else if (id === "chrome") {
+    paint("#808080", "saturation");
+    var gy = L.createLinearGradient(0, box.y0, 0, box.y1);
+    gy.addColorStop(0, "#ffffff"); gy.addColorStop(.35, "#8a8f99"); gy.addColorStop(.55, "#f4f6fa"); gy.addColorStop(1, "#6d727c");
+    paint(gy, "overlay", .9); paint("#cfd8ff", "soft-light", .35);
+  }
+}
+var STARS = (function () {
+  var s = 11, out = [];
+  function r() { s = (s * 16807) % 2147483647; return s / 2147483647; }
+  for (var i = 0; i < 38; i++) out.push([r(), r(), .004 + r() * .01]);
+  return out;
+})();
+
+/* --- pencil and manga: whole-picture looks --- */
+var pA = document.createElement("canvas"), pB = document.createElement("canvas"), pC = document.createElement("canvas");
+function sketch(ctx, w, h, colour) {
+  var k = Math.min(1, 640 / w), sw = Math.round(w * k), sh = Math.round(h * k);
+  if (pA.width !== sw || pA.height !== sh) {
+    pA.width = pB.width = sw; pA.height = pB.height = sh;
+    pC.width = Math.max(8, Math.round(sw / 5)); pC.height = Math.max(8, Math.round(sh / 5));
+  }
+  var a = pA.getContext("2d"), b = pB.getContext("2d"), c = pC.getContext("2d");
+  a.globalCompositeOperation = "source-over"; a.drawImage(ctx.canvas, 0, 0, sw, sh);
+  a.globalCompositeOperation = "saturation"; a.fillStyle = "#808080"; a.fillRect(0, 0, sw, sh);
+  a.globalCompositeOperation = "source-over";
+  b.globalCompositeOperation = "source-over"; b.drawImage(pA, 0, 0);
+  b.globalCompositeOperation = "difference"; b.fillStyle = "#ffffff"; b.fillRect(0, 0, sw, sh);
+  b.globalCompositeOperation = "source-over";
+  c.imageSmoothingEnabled = true; c.clearRect(0, 0, pC.width, pC.height); c.drawImage(pB, 0, 0, pC.width, pC.height);
+  b.imageSmoothingEnabled = true; b.drawImage(pC, 0, 0, sw, sh);
+  a.globalCompositeOperation = "color-dodge"; a.drawImage(pB, 0, 0);
+  a.globalCompositeOperation = "multiply"; a.drawImage(pA, 0, 0);
+  a.globalCompositeOperation = "source-over";
+  ctx.save();
+  if (colour) {
+    ctx.globalCompositeOperation = "screen"; ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "multiply"; ctx.drawImage(pA, 0, 0, w, h);
+  } else {
+    ctx.globalCompositeOperation = "source-over"; ctx.drawImage(pA, 0, 0, w, h);
+    ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "#f4eddf"; ctx.fillRect(0, 0, w, h);
+  }
+  ctx.restore();
+  grain(ctx, w, h, colour ? .1 : .18);
+}
+var toneTile = null, SPEED = (function () {
+  var s = 5, out = [];
+  function r() { s = (s * 16807) % 2147483647; return s / 2147483647; }
+  for (var i = 0; i < 90; i++) out.push([r() * Math.PI * 2, .34 + r() * .16, .6 + r() * .9]);
+  return out;
+})();
+function manga(ctx, w, h, t) {
+  ctx.save();
+  wash(ctx, w, h, "saturation", "#808080");
+  ctx.globalCompositeOperation = "overlay"; ctx.globalAlpha = .8; ctx.drawImage(ctx.canvas, 0, 0); ctx.globalAlpha = 1;
+  if (!toneTile) {
+    toneTile = document.createElement("canvas"); toneTile.width = toneTile.height = 9;
+    var tc = toneTile.getContext("2d"); tc.fillStyle = "#fff"; tc.fillRect(0, 0, 9, 9);
+    tc.fillStyle = "#555"; tc.beginPath(); tc.arc(4.5, 4.5, 1.7, 0, Math.PI * 2); tc.fill();
+  }
+  ctx.globalCompositeOperation = "multiply"; ctx.globalAlpha = .35;
+  ctx.fillStyle = ctx.createPattern(toneTile, "repeat"); ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
+  var eg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .3, w / 2, h / 2, Math.hypot(w, h) / 2);
+  eg.addColorStop(0, "rgba(255,255,255,0)"); eg.addColorStop(1, "rgba(255,255,255,.55)");
+  ctx.globalCompositeOperation = "screen"; ctx.fillStyle = eg; ctx.fillRect(0, 0, w, h);
+  var cx = w / 2, cy = h * .45, R = Math.hypot(w, h) / 2, jig = Math.floor(t / 120);
+  ctx.globalCompositeOperation = "source-over"; ctx.strokeStyle = "rgba(10,10,10,.75)"; ctx.lineCap = "round";
+  SPEED.forEach(function (s, i) {
+    var a = s[0] + Math.sin(jig * 1.3 + i) * .01, r0 = Math.min(w, h) * (s[1] + .02 * Math.sin(jig + i));
+    ctx.lineWidth = Math.max(1, Math.min(w, h) * .004 * s[2]);
+    ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); ctx.stroke();
+  });
+  ctx.restore();
+  grain(ctx, w, h, .12);
+}
+
+/* --- anime eyes --- */
+function animeEyes(ctx, lm, w, h, t) {
+  var g = geo(lm, w, h), f = g.fw, a = g.ang;
+  [[EYE_A, -1], [EYE_B, 1]].forEach(function (e) {
+    var pts = e[0].map(function (i) { return P(lm, i, w, h); }), cx = 0, cy = 0;
+    pts.forEach(function (p) { cx += p.x; cy += p.y; }); cx /= pts.length; cy /= pts.length;
+    var ew = dist(P(lm, e[0][0], w, h), P(lm, e[0][8], w, h)) * 1.5, eh = ew * 1.12, side = e[1];
+    at(ctx, { x: cx, y: cy - eh * .08 }, a, function () {
+      ctx.beginPath(); ctx.ellipse(0, 0, ew * .52, eh * .5, 0, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill();
+      var ig = ctx.createLinearGradient(0, -eh * .45, 0, eh * .45);
+      ig.addColorStop(0, "#1d1236"); ig.addColorStop(.45, "#5b3bd6"); ig.addColorStop(1, "#b9a3ff");
+      ctx.beginPath(); ctx.ellipse(0, eh * .02, ew * .34, eh * .44, 0, 0, Math.PI * 2); ctx.fillStyle = ig; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, eh * .02, ew * .16, eh * .22, 0, 0, Math.PI * 2); ctx.fillStyle = "#120a24"; ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.ellipse(-side * ew * .1, -eh * .17, ew * .11, eh * .13, -.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(side * ew * .12, eh * .2, ew * .05, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#140c1c"; ctx.lineCap = "round"; ctx.lineWidth = Math.max(3, eh * .1);
+      ctx.beginPath(); ctx.ellipse(0, 0, ew * .54, eh * .52, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+      ctx.lineWidth = Math.max(2, eh * .06);
+      ctx.beginPath(); ctx.moveTo(side * ew * .5, -eh * .12); ctx.lineTo(side * ew * .68, -eh * .3); ctx.stroke();
+      ctx.lineWidth = Math.max(1.5, eh * .03);
+      ctx.beginPath(); ctx.ellipse(0, 0, ew * .48, eh * .48, 0, Math.PI * .25, Math.PI * .75); ctx.stroke();
+    });
+  });
+  [g.cheekA, g.cheekB].forEach(function (c) {
+    var rg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, f * .1);
+    rg.addColorStop(0, "rgba(255,110,150,.45)"); rg.addColorStop(1, "rgba(255,110,150,0)");
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(c.x, c.y, f * .1, 0, Math.PI * 2); ctx.fill();
+    at(ctx, c, a, function () {
+      ctx.strokeStyle = "rgba(230,60,110,.85)"; ctx.lineWidth = Math.max(1.5, f * .009); ctx.lineCap = "round";
+      [-1, 0, 1].forEach(function (k) { ctx.beginPath(); ctx.moveTo(k * f * .03 - f * .012, f * .02); ctx.lineTo(k * f * .03 + f * .012, -f * .02); ctx.stroke(); });
+    });
+  });
+  var m = mid(g.eA, g.eB);
+  at(ctx, m, a, function () {
+    ctx.fillStyle = "#ffffff"; ctx.shadowColor = "rgba(255,200,240,.9)"; ctx.shadowBlur = f * .04;
+    [[.66, -.42, .05], [-.7, -.3, .035]].forEach(function (s, i) { star4(ctx, s[0] * f, s[1] * f, s[2] * f * (.6 + .4 * Math.abs(Math.sin(t * .003 + i)))); ctx.fill(); });
+  });
+}
+
 function drawFilter(ctx, lm, w, h, id, t) {
   t = t || 0;
   var g = geo(lm, w, h), f = g.fw, a = g.ang, m = mid(g.eA, g.eB);
@@ -1249,6 +1448,8 @@ function drawFilter(ctx, lm, w, h, id, t) {
         ctx.beginPath(); ctx.moveTo(s * d * .9, -d * .05); ctx.lineTo(s * f * .52, -d * .02); ctx.stroke();
       });
     });
+  } else if (id === "anime") {
+    animeEyes(ctx, lm, w, h, t);
   } else if (id === "sunkissed") {
     at(ctx, g.nose, a, function () {
       FRECKLES.forEach(function (q) {
@@ -1295,6 +1496,7 @@ function camLoop() {
       if (inFlight && performance.now() - inFlightAt > 1500) inFlight = false;
       if (faceReady && !inFlight && v.currentTime !== lastVT) { lastVT = v.currentTime; sendFrame(v, w, h); }
       var now = performance.now();
+      if (fl.colour) faceColor(camCtx, lastFaces, w, h, mirror, fl.id, now);
       camCtx.save();
       if (mirror) { camCtx.translate(w, 0); camCtx.scale(-1, 1); }
       lastFaces.forEach(function (lm) { try { drawFilter(camCtx, lm, w, h, fl.id, now); } catch (e) {} });
@@ -1442,7 +1644,7 @@ setRich($("title"), "Answer to your {APP} ask...");
 document.title = plain("Answer to Your {APP} Ask");
 build();
 setInterval(tickClock, 1000);
-window.__drawFilter = drawFilter; window.__applyGrade = applyGrade;
+window.__drawFilter = drawFilter; window.__applyGrade = applyGrade; window.__faceColor = faceColor;
 </script>
 </body>
 </html>
