@@ -197,7 +197,7 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
     </button>
     <button type="button" id="optSelfie">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9 14.5c1.6 1.4 4.4 1.4 6 0"/><path d="M9 10h.01M15 10h.01"/><path d="M5 4l1.5 2M19 4l-1.5 2"/></svg>
-      <div><b>Selfie with filters</b><span>Pencil, manga, anime eyes, galaxy face, rainbow...</span></div>
+      <div><b>Selfie with filters</b><span>Anime hero hair, pencil, manga, galaxy face, rainbow...</span></div>
     </button>
   </div>
 </section>
@@ -261,7 +261,7 @@ var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
 /* Version stamp. Each new version hides today's fine print and reply again, so changes show right away. */
-var BUILD = "20261201204847";
+var BUILD = "20261201205621";
 /* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
 var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 /* Face filter engine (runs on the phone; nothing is uploaded). */
@@ -998,6 +998,9 @@ var FILTERS = [
   { id: "sketch", label: "Color sketch", swatch: "repeating-linear-gradient(135deg,#ffe3c8 0 4px,#9fb3e0 4px 5px)" },
   { id: "manga", label: "Manga", swatch: "repeating-conic-gradient(#111 0 4deg,#fff 4deg 14deg)" },
   { id: "anime", label: "Anime eyes", face: true, swatch: "radial-gradient(circle at 42% 40%,#fff 0 12%,#7a5cff 13% 45%,#1d1236 46%)" },
+  { id: "heroteal", label: "Hero teal", face: true, swatch: "conic-gradient(from 200deg,#8ef5f2,#1fc2c8,#0b5f7a,#8ef5f2)" },
+  { id: "heropink", label: "Hero pink", face: true, swatch: "conic-gradient(from 200deg,#ffd6ec,#ff7ab8,#b8336e,#ffd6ec)" },
+  { id: "heroflame", label: "Hero flame", face: true, swatch: "conic-gradient(from 200deg,#ffe597,#ff9a2e,#d6361a,#ffe597)" },
   { id: "alien", label: "Alien", face: true, colour: true, swatch: "radial-gradient(circle at 35% 35%,#b5ffbf,#2fd14f 60%,#127a2a)" },
   { id: "ocean", label: "Ocean", face: true, colour: true, swatch: "radial-gradient(circle at 35% 35%,#c7e6ff,#2f7bff 60%,#173f99)" },
   { id: "galaxy", label: "Galaxy", face: true, colour: true, swatch: "radial-gradient(circle at 30% 30%,#ff9fe0,#b23bff 45%,#2a1060)" },
@@ -1168,6 +1171,8 @@ function applyGrade(ctx, w, h, id) {
   } else if (id === "sunkissed") {
     wash(ctx, w, h, "soft-light", "rgba(255,160,80,.42)");
     ctx.globalCompositeOperation = "screen"; glowFrom(ctx, w, 0, Math.max(w, h) * .7, "rgba(255,190,110,.35)");
+  } else if (HERO[id]) {
+    wash(ctx, w, h, "soft-light", HERO[id].tint); vignette(ctx, w, h, .25);
   } else if (id === "anime") {
     wash(ctx, w, h, "soft-light", "rgba(255,170,210,.25)");
   } else if (id === "doodle" || id === "shades") {
@@ -1335,22 +1340,23 @@ function manga(ctx, w, h, t) {
 }
 
 /* --- anime eyes --- */
-function animeEyes(ctx, lm, w, h, t) {
+function animeEyes(ctx, lm, w, h, t, pal, intense) {
+  pal = pal || ["#1d1236", "#5b3bd6", "#b9a3ff"];
   var g = geo(lm, w, h), f = g.fw, a = g.ang;
   [[EYE_A, -1], [EYE_B, 1]].forEach(function (e) {
     var pts = e[0].map(function (i) { return P(lm, i, w, h); }), cx = 0, cy = 0;
     pts.forEach(function (p) { cx += p.x; cy += p.y; }); cx /= pts.length; cy /= pts.length;
-    var ew = dist(P(lm, e[0][0], w, h), P(lm, e[0][8], w, h)) * 1.5, eh = ew * 1.12, side = e[1];
+    var ew = dist(P(lm, e[0][0], w, h), P(lm, e[0][8], w, h)) * 1.5, eh = ew * (intense ? .95 : 1.12), side = e[1];
     at(ctx, { x: cx, y: cy - eh * .08 }, a, function () {
       ctx.beginPath(); ctx.ellipse(0, 0, ew * .52, eh * .5, 0, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill();
       var ig = ctx.createLinearGradient(0, -eh * .45, 0, eh * .45);
-      ig.addColorStop(0, "#1d1236"); ig.addColorStop(.45, "#5b3bd6"); ig.addColorStop(1, "#b9a3ff");
+      ig.addColorStop(0, pal[0]); ig.addColorStop(.45, pal[1]); ig.addColorStop(1, pal[2]);
       ctx.beginPath(); ctx.ellipse(0, eh * .02, ew * .34, eh * .44, 0, 0, Math.PI * 2); ctx.fillStyle = ig; ctx.fill();
-      ctx.beginPath(); ctx.ellipse(0, eh * .02, ew * .16, eh * .22, 0, 0, Math.PI * 2); ctx.fillStyle = "#120a24"; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, eh * .02, ew * .16, eh * .22, 0, 0, Math.PI * 2); ctx.fillStyle = pal[0]; ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.beginPath(); ctx.ellipse(-side * ew * .1, -eh * .17, ew * .11, eh * .13, -.4, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(side * ew * .12, eh * .2, ew * .05, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#140c1c"; ctx.lineCap = "round"; ctx.lineWidth = Math.max(3, eh * .1);
+      ctx.strokeStyle = "#140c1c"; ctx.lineCap = "round"; ctx.lineWidth = Math.max(3, eh * (intense ? .14 : .1));
       ctx.beginPath(); ctx.ellipse(0, 0, ew * .54, eh * .52, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
       ctx.lineWidth = Math.max(2, eh * .06);
       ctx.beginPath(); ctx.moveTo(side * ew * .5, -eh * .12); ctx.lineTo(side * ew * .68, -eh * .3); ctx.stroke();
@@ -1358,7 +1364,7 @@ function animeEyes(ctx, lm, w, h, t) {
       ctx.beginPath(); ctx.ellipse(0, 0, ew * .48, eh * .48, 0, Math.PI * .25, Math.PI * .75); ctx.stroke();
     });
   });
-  [g.cheekA, g.cheekB].forEach(function (c) {
+  if (!intense) [g.cheekA, g.cheekB].forEach(function (c) {
     var rg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, f * .1);
     rg.addColorStop(0, "rgba(255,110,150,.45)"); rg.addColorStop(1, "rgba(255,110,150,0)");
     ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(c.x, c.y, f * .1, 0, Math.PI * 2); ctx.fill();
@@ -1371,6 +1377,57 @@ function animeEyes(ctx, lm, w, h, t) {
   at(ctx, m, a, function () {
     ctx.fillStyle = "#ffffff"; ctx.shadowColor = "rgba(255,200,240,.9)"; ctx.shadowBlur = f * .04;
     [[.66, -.42, .05], [-.7, -.3, .035]].forEach(function (s, i) { star4(ctx, s[0] * f, s[1] * f, s[2] * f * (.6 + .4 * Math.abs(Math.sin(t * .003 + i)))); ctx.fill(); });
+  });
+}
+
+/* --- original anime "Hero" look: spiky glossy hair that tracks the head, intense eyes, sparkle aura --- */
+var HERO = {
+  heroteal: { light: "#8ef5f2", mid: "#1fc2c8", dark: "#0b5f7a", line: "#06222e", glow: "rgba(80,240,255,.8)", eye: ["#03303a", "#13a9b8", "#a6f7ff"], tint: "rgba(80,220,255,.18)" },
+  heropink: { light: "#ffd6ec", mid: "#ff7ab8", dark: "#b8336e", line: "#3a0d22", glow: "rgba(255,120,200,.8)", eye: ["#3a0a24", "#e0458f", "#ffc6e4"], tint: "rgba(255,130,200,.18)" },
+  heroflame: { light: "#ffe597", mid: "#ff9a2e", dark: "#d6361a", line: "#3a0f05", glow: "rgba(255,150,40,.85)", eye: ["#3a1004", "#e8601c", "#ffd391"], tint: "rgba(255,150,60,.2)" }
+};
+function heroHair(ctx, lm, w, h, t, c) {
+  var g = geo(lm, w, h), f = g.fw, a = g.ang;
+  animeEyes(ctx, lm, w, h, t, c.eye, true);
+  at(ctx, g.top, a, function () {
+    var lw = Math.max(2, f * .013), cy0 = -.1 * f, n = 9, span = Math.PI * .96, crown = [];
+    for (var i = 0; i <= n; i++) {
+      var ang = Math.PI * 1.02 + i * span / n;
+      if (i > 0) { var av = ang - span / n / 2; crown.push([Math.cos(av) * f * .5, cy0 + Math.sin(av) * f * .5]); }
+      var tip = f * (.74 + .16 * Math.sin(i * 2.3 + .7) + (i % 2 ? .06 : 0));
+      crown.push([Math.cos(ang) * tip, cy0 + Math.sin(ang) * tip]);
+    }
+    function mainPath() {
+      ctx.beginPath(); ctx.moveTo(crown[0][0], crown[0][1]);
+      crown.forEach(function (p) { ctx.lineTo(p[0], p[1]); });
+      ctx.lineTo(f * .6, f * .02);
+      [[.44, .05], [.38, .24], [.28, .06], [.16, .27], [.05, .07], [-.07, .25], [-.18, .06], [-.3, .22], [-.42, .05]].forEach(function (p) { ctx.lineTo(p[0] * f, p[1] * f); });
+      ctx.lineTo(-f * .6, f * .02); ctx.closePath();
+    }
+    function lock(s) {
+      ctx.beginPath(); ctx.moveTo(s * f * .5, -f * .06); ctx.lineTo(s * f * .64, f * .24); ctx.lineTo(s * f * .58, f * .64);
+      ctx.lineTo(s * f * .47, f * .3); ctx.lineTo(s * f * .41, f * .02); ctx.closePath();
+    }
+    var gr = ctx.createLinearGradient(-f * .4, -f * .95, f * .35, f * .35);
+    gr.addColorStop(0, c.light); gr.addColorStop(.45, c.mid); gr.addColorStop(1, c.dark);
+    ctx.lineJoin = "round"; ctx.strokeStyle = c.line; ctx.lineWidth = lw;
+    [-1, 1].forEach(function (s) { lock(s); ctx.fillStyle = gr; ctx.fill(); ctx.stroke(); });
+    ctx.save(); ctx.shadowColor = c.glow; ctx.shadowBlur = f * .16; mainPath(); ctx.fillStyle = gr; ctx.fill(); ctx.restore();
+    mainPath(); ctx.stroke();
+    ctx.save(); mainPath(); ctx.clip();
+    ctx.strokeStyle = c.line; ctx.globalAlpha = .3; ctx.lineWidth = Math.max(1.5, f * .008);
+    [[-.25, -.55, -.12, .1], [.05, -.7, .02, .12], [.3, -.55, .2, .1], [-.42, -.35, -.3, .05], [.45, -.3, .36, .05]].forEach(function (l) {
+      ctx.beginPath(); ctx.moveTo(l[0] * f, l[1] * f); ctx.quadraticCurveTo((l[0] + l[2]) / 2 * f + f * .04, (l[1] + l[3]) / 2 * f, l[2] * f, l[3] * f); ctx.stroke();
+    });
+    ctx.globalAlpha = .6; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = f * .045; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.ellipse(0, -f * .38, f * .42, f * .15, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    ctx.lineWidth = f * .018;
+    [[-.5, -.2], [.48, -.36], [-.2, -.72]].forEach(function (p) { ctx.beginPath(); ctx.moveTo(p[0] * f, p[1] * f); ctx.lineTo(p[0] * f + f * .05, p[1] * f - f * .08); ctx.stroke(); });
+    ctx.restore();
+    ctx.fillStyle = "#ffffff"; ctx.shadowColor = c.glow; ctx.shadowBlur = f * .05;
+    [[-.86, -.42, .06], [.88, -.62, .05], [.22, -1.12, .055], [-.5, -1.0, .035], [.95, .02, .04], [-.95, .12, .035]].forEach(function (s, i) {
+      star4(ctx, s[0] * f, s[1] * f, s[2] * f * (.5 + .5 * Math.abs(Math.sin(t * .003 + i * 1.3)))); ctx.fill();
+    });
   });
 }
 
@@ -1448,6 +1505,8 @@ function drawFilter(ctx, lm, w, h, id, t) {
         ctx.beginPath(); ctx.moveTo(s * d * .9, -d * .05); ctx.lineTo(s * f * .52, -d * .02); ctx.stroke();
       });
     });
+  } else if (HERO[id]) {
+    heroHair(ctx, lm, w, h, t, HERO[id]);
   } else if (id === "anime") {
     animeEyes(ctx, lm, w, h, t);
   } else if (id === "sunkissed") {
