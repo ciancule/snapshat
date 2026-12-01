@@ -736,7 +736,7 @@ function makeEndnote() {
   var c = make("div", "sys"); c.id = "countdown"; endnote.appendChild(c);
   return endnote;
 }
-function chatOn() { return !!DADBOT_URL && seen && !!vote; }
+function chatOn() { return !!DADBOT_URL; }
 
 /* ---------- dock (chips / composer) ---------- */
 function renderDock() {
@@ -821,19 +821,26 @@ function build() {
     m.body.appendChild(fineCard(false));
   }
   chat.appendChild(m);
+  if (chatOn()) chat.appendChild(make("div", "sys", BOT_INTRO));
 
-  if (seen && vote) {
+  /* Replay today's conversation in order: the quick reply goes where it actually happened. */
+  var voteAt = parseInt(load("dr-vote-at-" + today), 10);
+  if (isNaN(voteAt)) voteAt = 0;
+  var voteShown = false;
+  function addVote() {
+    if (voteShown || !(seen && vote)) return; voteShown = true;
     chat.appendChild(herMsg(VOTES[vote]));
     chat.appendChild(textMsg("Dad", reactionText(vote), false));
   }
-  if (seen) chat.appendChild(makeEndnote());
   if (chatOn()) {
-    addBefore(make("div", "sys", BOT_INTRO));
-    chatLog.forEach(function (c) {
-      if (c.role === "user") addBefore(herMsg(c.content, c.thumb || null));
-      else addBefore(textMsg("Dad-bot", c.content, true));
+    chatLog.forEach(function (c, i) {
+      if (i === voteAt) addVote();
+      if (c.role === "user") chat.appendChild(herMsg(c.content, c.thumb || null));
+      else chat.appendChild(textMsg("Dad-bot", c.content, true));
     });
   }
+  addVote();
+  if (seen) chat.appendChild(makeEndnote());
   renderDock(); updateStreak(); tickClock();
   if (chat.querySelectorAll(".her").length) setTimeout(function () { scrollEnd(); }, 60);
 }
@@ -853,7 +860,7 @@ function reveal() {
 
 function sendVote(k) {
   if (busy) return; busy = true;
-  store("dr-vote-" + today, k); vote = k; renderDock();
+  store("dr-vote-" + today, k); store("dr-vote-at-" + today, String(chatLog.length)); vote = k; renderDock();
   addBefore(herMsg(VOTES[k], null, true));
   var meta = addBefore(make("div", "meta", "Delivered"));
   var t = addBefore(typingMsg("Dad")); scrollEnd();
@@ -861,7 +868,6 @@ function sendVote(k) {
     meta.textContent = "Read"; t.remove();
     addBefore(textMsg("Dad", reactionText(k), false, true));
     busy = false;
-    if (chatOn()) addBefore(make("div", "sys", BOT_INTRO));
     renderDock(); scrollEnd();
   }, reduce ? 0 : 900);
 }
@@ -890,7 +896,7 @@ function sendChat(text) {
     if ((m.thumb || m.photo) && i < arr.length - 1) c += " [sent a photo]";
     return { role: m.role, content: c };
   });
-  var payload = { device: deviceId(), messages: history, context: { claim: plain(r[1]), fine: plain(r[2]) } };
+  var payload = { device: deviceId(), messages: history, context: { claim: plain(r[1]), fine: seen ? plain(r[2]) : "(not opened yet, so don't reveal or guess it)" } };
   if (photo) payload.image = { media_type: "image/jpeg", data: photo.b64 };
   fetch(DADBOT_URL.replace(/\/+$/, "") + "/chat", {
     method: "POST", headers: { "Content-Type": "application/json" }, signal: ctrl ? ctrl.signal : undefined,
