@@ -141,6 +141,11 @@ ol.steps li::before { content: counter(s); background: var(--accent); color: #ff
 .cam .status { position: absolute; left: 50%; top: calc(18px + env(safe-area-inset-top)); transform: translateX(-50%); background: rgba(0,0,0,.45); padding: 5px 12px; border-radius: 99px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
 .cam .status:empty { display: none; }
 .cam .bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.45)); }
+.cats { display: flex; gap: 8px; overflow-x: auto; padding: 14px 16px 0; scrollbar-width: none; }
+.cats::-webkit-scrollbar { display: none; }
+.cats button { flex: none; border: 0; border-radius: 99px; padding: 6px 13px; font-weight: 700; font-size: .85rem; cursor: pointer; background: rgba(255,255,255,.2); color: #fff; }
+.cats button[aria-pressed="true"] { background: #fff; color: #111; }
+.cam.review .cats { display: none; }
 .strip { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 14px 16px 12px; scrollbar-width: none; }
 .strip::-webkit-scrollbar { display: none; }
 .strip button { flex: none; scroll-snap-align: center; display: grid; justify-items: center; gap: 4px; border: 0; background: none; color: #fff; cursor: pointer; font-size: .72rem; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
@@ -197,7 +202,7 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
     </button>
     <button type="button" id="optSelfie">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9 14.5c1.6 1.4 4.4 1.4 6 0"/><path d="M9 10h.01M15 10h.01"/><path d="M5 4l1.5 2M19 4l-1.5 2"/></svg>
-      <div><b>Selfie with filters</b><span>Anime hero hair, pencil, manga, galaxy face, rainbow...</span></div>
+      <div><b>Selfie with filters</b><span>Anime, funny faces, goth, vampire, face paint, pencil...</span></div>
     </button>
   </div>
 </section>
@@ -245,6 +250,7 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
   </div>
   <div class="status" id="camStatus" aria-live="polite"></div>
   <div class="bottom">
+    <div class="cats" id="cats" role="group" aria-label="Filter groups"></div>
     <div class="strip" id="strip" role="group" aria-label="Filters"></div>
     <button class="shutter" id="shutter" type="button" aria-label="Take photo"></button>
     <div class="after">
@@ -261,7 +267,7 @@ var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
 /* Version stamp. Each new version hides today's fine print and reply again, so changes show right away. */
-var BUILD = "20261201205621";
+var BUILD = "20261202014024";
 /* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
 var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 /* Face filter engine (runs on the phone; nothing is uploaded). */
@@ -989,29 +995,42 @@ $("optSnap").addEventListener("click", function () { closeSheets(); $("snapInput
 $("optSelfie").addEventListener("click", function () { closeSheets(); openCam(); });
 
 /* ---------- face filters ---------- */
+var CATS = [["looks", "Looks"], ["anime", "Anime"], ["paint", "Face paint"], ["funny", "Funny"], ["goth", "Goth"], ["cute", "Cute"]];
 var FILTERS = [
-  { id: "none", label: "Original", swatch: "linear-gradient(135deg,#e4e4e4,#8d8d8d)" },
-  { id: "film", label: "Film", swatch: "linear-gradient(135deg,#f6d29a,#b07a52 60%,#5a4036)" },
-  { id: "noir", label: "Noir", swatch: "linear-gradient(135deg,#f5f5f5,#6b6b6b 50%,#0d0d0d)" },
-  { id: "golden", label: "Golden hour", swatch: "radial-gradient(circle at 28% 28%,#fff0b8,#ffad4d 45%,#c4453c)" },
-  { id: "pencil", label: "Pencil", swatch: "repeating-linear-gradient(135deg,#f4eddf 0 4px,#a9a294 4px 5px)" },
-  { id: "sketch", label: "Color sketch", swatch: "repeating-linear-gradient(135deg,#ffe3c8 0 4px,#9fb3e0 4px 5px)" },
-  { id: "manga", label: "Manga", swatch: "repeating-conic-gradient(#111 0 4deg,#fff 4deg 14deg)" },
-  { id: "anime", label: "Anime eyes", face: true, swatch: "radial-gradient(circle at 42% 40%,#fff 0 12%,#7a5cff 13% 45%,#1d1236 46%)" },
-  { id: "heroteal", label: "Hero teal", face: true, swatch: "conic-gradient(from 200deg,#8ef5f2,#1fc2c8,#0b5f7a,#8ef5f2)" },
-  { id: "heropink", label: "Hero pink", face: true, swatch: "conic-gradient(from 200deg,#ffd6ec,#ff7ab8,#b8336e,#ffd6ec)" },
-  { id: "heroflame", label: "Hero flame", face: true, swatch: "conic-gradient(from 200deg,#ffe597,#ff9a2e,#d6361a,#ffe597)" },
-  { id: "alien", label: "Alien", face: true, colour: true, swatch: "radial-gradient(circle at 35% 35%,#b5ffbf,#2fd14f 60%,#127a2a)" },
-  { id: "ocean", label: "Ocean", face: true, colour: true, swatch: "radial-gradient(circle at 35% 35%,#c7e6ff,#2f7bff 60%,#173f99)" },
-  { id: "galaxy", label: "Galaxy", face: true, colour: true, swatch: "radial-gradient(circle at 30% 30%,#ff9fe0,#b23bff 45%,#2a1060)" },
-  { id: "rainbow", label: "Rainbow", face: true, colour: true, swatch: "conic-gradient(#ff3b3b,#ff9f1a,#ffe23b,#3bd16f,#2fa8ff,#7a5cff,#ff4fd8,#ff3b3b)" },
-  { id: "chrome", label: "Chrome", face: true, colour: true, swatch: "linear-gradient(135deg,#ffffff,#8a8f99 45%,#f4f6fa 60%,#6d727c)" },
-  { id: "y2k", label: "Y2K", face: true, swatch: "linear-gradient(135deg,#cfe6ff,#d8b9ff 50%,#ff9ed5)" },
-  { id: "butterfly", label: "Butterflies", face: true, swatch: "linear-gradient(135deg,#efdcff,#a9c9ff)" },
-  { id: "doodle", label: "Doodle", face: true, swatch: "radial-gradient(circle,#ffffff 0 18%,#2a2a2a 19%)" },
-  { id: "shades", label: "Shades", face: true, swatch: "linear-gradient(135deg,#ff8fae,#ffc58f)" },
-  { id: "sunkissed", label: "Sunkissed", face: true, swatch: "linear-gradient(135deg,#ffd9a8,#e8876a)" }
+  { id: "none", label: "Original", cat: "all", swatch: "linear-gradient(135deg,#e4e4e4,#8d8d8d)" },
+  { id: "film", label: "Film", cat: "looks", swatch: "linear-gradient(135deg,#f6d29a,#b07a52 60%,#5a4036)" },
+  { id: "noir", label: "Noir", cat: "looks", swatch: "linear-gradient(135deg,#f5f5f5,#6b6b6b 50%,#0d0d0d)" },
+  { id: "golden", label: "Golden hour", cat: "looks", swatch: "radial-gradient(circle at 28% 28%,#fff0b8,#ffad4d 45%,#c4453c)" },
+  { id: "pencil", label: "Pencil", cat: "looks", swatch: "repeating-linear-gradient(135deg,#f4eddf 0 4px,#a9a294 4px 5px)" },
+  { id: "sketch", label: "Color sketch", cat: "looks", swatch: "repeating-linear-gradient(135deg,#ffe3c8 0 4px,#9fb3e0 4px 5px)" },
+  { id: "manga", label: "Manga", cat: "looks", swatch: "repeating-conic-gradient(#111 0 4deg,#fff 4deg 14deg)" },
+  { id: "anime", label: "Anime eyes", cat: "anime", face: true, swatch: "radial-gradient(circle at 42% 40%,#fff 0 12%,#7a5cff 13% 45%,#1d1236 46%)" },
+  { id: "heroteal", label: "Hero teal", cat: "anime", face: true, swatch: "conic-gradient(from 200deg,#8ef5f2,#1fc2c8,#0b5f7a,#8ef5f2)" },
+  { id: "heropink", label: "Hero pink", cat: "anime", face: true, swatch: "conic-gradient(from 200deg,#ffd6ec,#ff7ab8,#b8336e,#ffd6ec)" },
+  { id: "heroflame", label: "Hero flame", cat: "anime", face: true, swatch: "conic-gradient(from 200deg,#ffe597,#ff9a2e,#d6361a,#ffe597)" },
+  { id: "alien", label: "Alien", cat: "paint", face: true, colour: true, swatch: "radial-gradient(circle at 35% 35%,#b5ffbf,#2fd14f 60%,#127a2a)" },
+  { id: "ocean", label: "Ocean", cat: "paint", face: true, colour: true, swatch: "radial-gradient(circle at 35% 35%,#c7e6ff,#2f7bff 60%,#173f99)" },
+  { id: "galaxy", label: "Galaxy", cat: "paint", face: true, colour: true, swatch: "radial-gradient(circle at 30% 30%,#ff9fe0,#b23bff 45%,#2a1060)" },
+  { id: "rainbow", label: "Rainbow", cat: "paint", face: true, colour: true, swatch: "conic-gradient(#ff3b3b,#ff9f1a,#ffe23b,#3bd16f,#2fa8ff,#7a5cff,#ff4fd8,#ff3b3b)" },
+  { id: "chrome", label: "Chrome", cat: "paint", face: true, colour: true, swatch: "linear-gradient(135deg,#ffffff,#8a8f99 45%,#f4f6fa 60%,#6d727c)" },
+  { id: "bugeyes", label: "Bug eyes", cat: "funny", face: true, warp: true, swatch: "radial-gradient(circle at 32% 42%,#fff 0 11%,#222 12% 17%,transparent 18%),radial-gradient(circle at 68% 42%,#fff 0 11%,#222 12% 17%,transparent 18%),linear-gradient(#ffd34d,#ff9f2e)" },
+  { id: "bignose", label: "Big nose", cat: "funny", face: true, warp: true, swatch: "radial-gradient(circle at 50% 55%,#ff8fa3 0 24%,transparent 25%),linear-gradient(#ffd8a8,#f0a46c)" },
+  { id: "bigmouth", label: "Big mouth", cat: "funny", face: true, warp: true, swatch: "radial-gradient(ellipse 34% 18% at 50% 60%,#c0303f 0 98%,transparent),linear-gradient(#ffe0b3,#f2a86f)" },
+  { id: "tinyface", label: "Tiny face", cat: "funny", face: true, warp: true, swatch: "radial-gradient(circle,#f0b48a 0 17%,#8ad0ff 18%)" },
+  { id: "bigbrain", label: "Big brain", cat: "funny", face: true, warp: true, swatch: "radial-gradient(ellipse 46% 40% at 50% 34%,#ffb3c7 0 98%,transparent),linear-gradient(#cfe6ff,#8fb7ff)" },
+  { id: "swirl", label: "Swirl", cat: "funny", face: true, warp: true, swatch: "repeating-conic-gradient(#ff6fae 0 20deg,#7a5cff 20deg 40deg)" },
+  { id: "goth", label: "Goth", cat: "goth", face: true, swatch: "linear-gradient(135deg,#3a2b4f,#0d0a12)" },
+  { id: "rose", label: "Dark roses", cat: "goth", face: true, swatch: "radial-gradient(circle at 50% 45%,#c2183a 0 30%,#5a0a1c 31% 55%,#121212 56%)" },
+  { id: "bats", label: "Bats", cat: "goth", face: true, swatch: "linear-gradient(160deg,#4b2a8f,#120a2a)" },
+  { id: "vampire", label: "Vampire", cat: "goth", face: true, swatch: "radial-gradient(circle at 35% 45%,#ff1a2e 0 10%,transparent 11%),radial-gradient(circle at 65% 45%,#ff1a2e 0 10%,transparent 11%),linear-gradient(#cfd6e6,#5a5f70)" },
+  { id: "count", label: "The Count", cat: "goth", face: true, swatch: "linear-gradient(135deg,#111 0 50%,#8a0b1e 50%)" },
+  { id: "y2k", label: "Y2K", cat: "cute", face: true, swatch: "linear-gradient(135deg,#cfe6ff,#d8b9ff 50%,#ff9ed5)" },
+  { id: "butterfly", label: "Butterflies", cat: "cute", face: true, swatch: "linear-gradient(135deg,#efdcff,#a9c9ff)" },
+  { id: "doodle", label: "Doodle", cat: "cute", face: true, swatch: "radial-gradient(circle,#ffffff 0 18%,#2a2a2a 19%)" },
+  { id: "shades", label: "Shades", cat: "cute", face: true, swatch: "linear-gradient(135deg,#ff8fae,#ffc58f)" },
+  { id: "sunkissed", label: "Sunkissed", cat: "cute", face: true, swatch: "linear-gradient(135deg,#ffd9a8,#e8876a)" }
 ];
+var curCat = "looks";
 function filterById(id) { for (var i = 0; i < FILTERS.length; i++) if (FILTERS[i].id === id) return FILTERS[i]; return FILTERS[0]; }
 var camStream = null, camFacing = "user", camOn = false, camRAF = 0;
 var filterId = "film", lastFaces = [], lastVT = -1, shotBlob = null;
@@ -1171,6 +1190,17 @@ function applyGrade(ctx, w, h, id) {
   } else if (id === "sunkissed") {
     wash(ctx, w, h, "soft-light", "rgba(255,160,80,.42)");
     ctx.globalCompositeOperation = "screen"; glowFrom(ctx, w, 0, Math.max(w, h) * .7, "rgba(255,190,110,.35)");
+  } else if (id === "goth") {
+    ctx.globalAlpha = .6; wash(ctx, w, h, "saturation", "#808080"); ctx.globalAlpha = 1;
+    wash(ctx, w, h, "soft-light", "rgba(90,70,140,.4)"); vignette(ctx, w, h, .55);
+  } else if (id === "rose") {
+    ctx.globalAlpha = .45; wash(ctx, w, h, "saturation", "#808080"); ctx.globalAlpha = 1;
+    wash(ctx, w, h, "soft-light", "rgba(130,20,45,.35)"); vignette(ctx, w, h, .5);
+  } else if (id === "bats") {
+    wash(ctx, w, h, "soft-light", "rgba(80,40,170,.5)"); wash(ctx, w, h, "multiply", "rgba(120,110,170,.35)"); vignette(ctx, w, h, .55);
+  } else if (id === "vampire" || id === "count") {
+    ctx.globalAlpha = .5; wash(ctx, w, h, "saturation", "#808080"); ctx.globalAlpha = 1;
+    wash(ctx, w, h, "soft-light", "rgba(120,140,210,.3)"); vignette(ctx, w, h, .6);
   } else if (HERO[id]) {
     wash(ctx, w, h, "soft-light", HERO[id].tint); vignette(ctx, w, h, .25);
   } else if (id === "anime") {
@@ -1431,6 +1461,201 @@ function heroHair(ctx, lm, w, h, t, c) {
   });
 }
 
+/* --- funny face warps (GPU): bulge, pinch and swirl lenses --- */
+var warpGL = null;
+function warpInit() {
+  if (warpGL !== null) return warpGL;
+  try {
+    var c = document.createElement("canvas");
+    var gl = c.getContext("webgl", { premultipliedAlpha: false, preserveDrawingBuffer: true }) || c.getContext("experimental-webgl");
+    if (!gl) { warpGL = false; return false; }
+    var vs = "attribute vec2 p; varying vec2 uv; void main(){ uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }";
+    var fs = [
+      "precision mediump float;",
+      "varying vec2 uv; uniform sampler2D tex; uniform float aspect;",
+      "uniform vec2 c[4]; uniform float r[4]; uniform float s[4]; uniform float sw[4];",
+      "void main() {",
+      "  vec2 q = uv;",
+      "  for (int i = 0; i < 4; i++) {",
+      "    vec2 d = q - c[i]; float dist = length(vec2(d.x * aspect, d.y));",
+      "    if (r[i] > 0.0 && dist < r[i]) {",
+      "      float t = dist / r[i]; float k = 1.0 - t * t;",
+      "      d *= 1.0 - s[i] * k;",
+      "      float a = sw[i] * k * k; float cs = cos(a); float sn = sin(a);",
+      "      vec2 dd = vec2(d.x * aspect, d.y); dd = vec2(cs * dd.x - sn * dd.y, sn * dd.x + cs * dd.y);",
+      "      q = c[i] + vec2(dd.x / aspect, dd.y);",
+      "    }",
+      "  }",
+      "  gl_FragColor = texture2D(tex, clamp(q, 0.0, 1.0));",
+      "}"
+    ].join("\n");
+    function sh(type, src) { var o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
+    var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error("link");
+    gl.useProgram(pr);
+    var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    warpGL = { c: c, gl: gl, u: {
+      aspect: gl.getUniformLocation(pr, "aspect"), c: gl.getUniformLocation(pr, "c"), r: gl.getUniformLocation(pr, "r"),
+      s: gl.getUniformLocation(pr, "s"), sw: gl.getUniformLocation(pr, "sw") } };
+  } catch (e) { warpGL = false; }
+  return warpGL;
+}
+function eyeCenter(lm, idx, w, h) { var x = 0, y = 0; idx.forEach(function (i) { x += lm[i].x; y += lm[i].y; }); return { x: x / idx.length * w, y: y / idx.length * h }; }
+function lensesFor(id, faces, w, h, mirror) {
+  var L = [];
+  faces.slice(0, 2).forEach(function (lm) {
+    var g = geo(lm, w, h), f = g.fw;
+    function add(p, r, s, sw) { if (L.length < 4) L.push({ x: mirror ? w - p.x : p.x, y: p.y, r: r, s: s || 0, sw: sw || 0 }); }
+    if (id === "bugeyes") { add(eyeCenter(lm, EYE_A, w, h), g.eyeD * .48, .55); add(eyeCenter(lm, EYE_B, w, h), g.eyeD * .48, .55); }
+    else if (id === "bignose") add({ x: g.nose.x, y: g.nose.y - f * .03 }, f * .3, .62);
+    else if (id === "bigmouth") add(eyeCenter(lm, LIPS, w, h), f * .32, .58);
+    else if (id === "tinyface") add(mid(mid(g.eA, g.eB), g.nose, .6), f * .95, -.55);
+    else if (id === "bigbrain") { add(mid(g.top, mid(g.eA, g.eB), .4), f * .62, .55); add(P(lm, 152, w, h), f * .4, -.45); }
+    else if (id === "swirl") add(g.nose, f * .62, 0, 2.8);
+  });
+  return L;
+}
+function warp(ctx, w, h, lenses) {
+  var W = warpInit(); if (!W || !lenses.length) return;
+  var gl = W.gl, k = Math.min(1, 960 / Math.max(w, h)), cw = Math.round(w * k), ch = Math.round(h * k);
+  if (W.c.width !== cw || W.c.height !== ch) { W.c.width = cw; W.c.height = ch; gl.viewport(0, 0, cw, ch); }
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ctx.canvas);
+  var cs = [], rs = [], ss = [], sws = [];
+  for (var i = 0; i < 4; i++) {
+    var l = lenses[i];
+    cs.push(l ? l.x / w : 0, l ? 1 - l.y / h : 0); rs.push(l ? l.r / h : 0); ss.push(l ? l.s : 0); sws.push(l ? l.sw : 0);
+  }
+  gl.uniform1f(W.u.aspect, w / h); gl.uniform2fv(W.u.c, cs); gl.uniform1fv(W.u.r, rs); gl.uniform1fv(W.u.s, ss); gl.uniform1fv(W.u.sw, sws);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  ctx.save(); ctx.globalCompositeOperation = "source-over"; ctx.drawImage(W.c, 0, 0, w, h); ctx.restore();
+}
+
+/* --- goth and vampire --- */
+function smooth(ctx, pts) {
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (var i = 1; i < pts.length - 1; i++) { var q = mid(pts[i], pts[i + 1]); ctx.quadraticCurveTo(pts[i].x, pts[i].y, q.x, q.y); }
+  ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+}
+function lipsPath(ctx, lm, w, h) {
+  var pts = LIPS.map(function (i) { return P(lm, i, w, h); }), n = pts.length;
+  ctx.beginPath(); ctx.moveTo(mid(pts[n - 1], pts[0]).x, mid(pts[n - 1], pts[0]).y);
+  for (var i = 0; i < n; i++) { var q = mid(pts[i], pts[(i + 1) % n]); ctx.quadraticCurveTo(pts[i].x, pts[i].y, q.x, q.y); }
+  ctx.closePath();
+}
+var LID_A = [133, 173, 157, 158, 159, 160, 161, 246, 33], LID_B = [362, 398, 384, 385, 386, 387, 388, 466, 263];
+function gothMakeup(ctx, lm, w, h, lipColor) {
+  var g = geo(lm, w, h), f = g.fw;
+  [EYE_A, EYE_B].forEach(function (E) {
+    var c = eyeCenter(lm, E, w, h), rg = ctx.createRadialGradient(c.x, c.y - f * .02, f * .02, c.x, c.y - f * .02, f * .17);
+    rg.addColorStop(0, "rgba(40,20,60,.75)"); rg.addColorStop(1, "rgba(40,20,60,0)");
+    ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(c.x, c.y - f * .02, f * .17, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  });
+  [LID_A, LID_B].forEach(function (L) {
+    var pts = L.map(function (i) { return P(lm, i, w, h); }), inner = pts[0], outer = pts[pts.length - 1];
+    var dx = outer.x - inner.x, dy = outer.y - inner.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+    var up = { x: uy * (dx > 0 ? 1 : -1), y: -Math.abs(ux) };
+    var tip = { x: outer.x + ux * f * .1 + up.x * f * .01, y: outer.y + uy * f * .1 - f * .055 };
+    ctx.save(); ctx.strokeStyle = "#0b0710"; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = Math.max(2, f * .014);
+    ctx.beginPath(); smooth(ctx, pts); ctx.lineTo(tip.x, tip.y); ctx.stroke(); ctx.restore();
+  });
+  ctx.save(); lipsPath(ctx, lm, w, h); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = lipColor; ctx.fill(); ctx.restore();
+}
+function redEyes(ctx, lm, w, h, t) {
+  [[EYE_A, 33, 133], [EYE_B, 263, 362]].forEach(function (e) {
+    var c = eyeCenter(lm, e[0], w, h), ew = dist(P(lm, e[1], w, h), P(lm, e[2], w, h)), r = ew * .3;
+    var pulse = .85 + .15 * Math.sin(t * .004);
+    ctx.save(); ctx.globalCompositeOperation = "color"; ctx.fillStyle = "#ff1430";
+    ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = "screen";
+    var rg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r * 2.2 * pulse);
+    rg.addColorStop(0, "rgba(255,40,60,.85)"); rg.addColorStop(.35, "rgba(255,0,30,.35)"); rg.addColorStop(1, "rgba(255,0,30,0)");
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(c.x, c.y, r * 2.2 * pulse, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  });
+}
+function fangs(ctx, lm, w, h) {
+  var g = geo(lm, w, h), f = g.fw, L = P(lm, 61, w, h), R = P(lm, 291, w, h), top = P(lm, 13, w, h);
+  [.3, .7].forEach(function (k) {
+    var base = { x: L.x + (R.x - L.x) * k, y: top.y + (L.y + R.y - 2 * top.y) * k * (1 - k) * .4 };
+    at(ctx, base, g.ang, function () {
+      var bw = f * .036, len = f * .085;
+      ctx.beginPath(); ctx.moveTo(-bw / 2, -f * .004); ctx.quadraticCurveTo(-bw * .35, len * .6, 0, len); ctx.quadraticCurveTo(bw * .35, len * .6, bw / 2, -f * .004); ctx.closePath();
+      var gr = ctx.createLinearGradient(0, 0, 0, len); gr.addColorStop(0, "#f4f1ea"); gr.addColorStop(1, "#ffffff");
+      ctx.fillStyle = gr; ctx.fill(); ctx.lineWidth = Math.max(1, f * .005); ctx.strokeStyle = "rgba(90,80,70,.6)"; ctx.stroke();
+    });
+  });
+}
+function roseAt(ctx, x, y, r) {
+  var gr = ctx.createRadialGradient(x - r * .3, y - r * .3, r * .1, x, y, r);
+  gr.addColorStop(0, "#e2264d"); gr.addColorStop(.6, "#9e0f2f"); gr.addColorStop(1, "#4a0414");
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(40,0,10,.75)"; ctx.lineWidth = Math.max(1, r * .1);
+  ctx.beginPath();
+  for (var a = 0; a < Math.PI * 5; a += .25) { var rr = r * .85 * (1 - a / (Math.PI * 5.4)); ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  ctx.stroke();
+}
+function roseCrown(ctx, lm, w, h) {
+  var g = geo(lm, w, h), f = g.fw;
+  at(ctx, g.top, g.ang, function () {
+    var cy = -f * .06, rx = f * .56, ry = f * .2, n = 7;
+    ctx.strokeStyle = "#140c0c"; ctx.lineWidth = Math.max(2, f * .014); ctx.lineCap = "round";
+    ctx.beginPath(); for (var a = Math.PI * 1.02; a <= Math.PI * 1.98; a += .04) ctx.lineTo(Math.cos(a) * rx, cy + Math.sin(a) * ry); ctx.stroke();
+    ctx.fillStyle = "#140c0c";
+    for (var j = 0; j < 14; j++) {
+      var a2 = Math.PI * (1.05 + j * .9 / 13), x = Math.cos(a2) * rx, y = cy + Math.sin(a2) * ry, s = j % 2 ? 1 : -1;
+      ctx.beginPath(); ctx.moveTo(x - f * .01, y); ctx.lineTo(x, y + s * f * .035); ctx.lineTo(x + f * .01, y); ctx.closePath(); ctx.fill();
+    }
+    for (var i = 0; i < n; i++) {
+      var a3 = Math.PI * (1.08 + i * .84 / (n - 1)), x3 = Math.cos(a3) * rx, y3 = cy + Math.sin(a3) * ry;
+      ctx.fillStyle = "#1f3a24";
+      [-1, 1].forEach(function (s) { ctx.beginPath(); ctx.ellipse(x3 + s * f * .055, y3 + f * .02, f * .04, f * .016, s * .5, 0, Math.PI * 2); ctx.fill(); });
+      roseAt(ctx, x3, y3, f * (i % 3 === 1 ? .075 : .06));
+    }
+  });
+}
+function bat(ctx, x, y, s, flap) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = "#0d0a12";
+  [-1, 1].forEach(function (side) {
+    ctx.save(); ctx.scale(side, 1 * flap);
+    ctx.beginPath(); ctx.moveTo(4, -2);
+    ctx.quadraticCurveTo(18, -16, 34, -8); ctx.quadraticCurveTo(30, -2, 32, 4);
+    ctx.quadraticCurveTo(26, 0, 22, 6); ctx.quadraticCurveTo(17, 1, 12, 7); ctx.quadraticCurveTo(8, 2, 4, 4); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  });
+  ctx.beginPath(); ctx.ellipse(0, 0, 5, 8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-4, -6); ctx.lineTo(-3, -12); ctx.lineTo(-1, -7); ctx.lineTo(1, -7); ctx.lineTo(3, -12); ctx.lineTo(4, -6); ctx.fill();
+  ctx.restore();
+}
+function batsAround(ctx, lm, w, h, t) {
+  var g = geo(lm, w, h), f = g.fw, c = mid(g.eA, g.eB);
+  for (var i = 0; i < 6; i++) {
+    var a = t * .0011 + i * Math.PI / 3, depth = .75 + .25 * Math.sin(a);
+    var x = c.x + Math.cos(a) * f * .95, y = c.y - f * .35 + Math.sin(a) * f * .5 + Math.sin(t * .003 + i) * f * .05;
+    bat(ctx, x, y, f * .0042 * depth, .55 + .45 * Math.abs(Math.sin(t * .02 + i)));
+  }
+}
+function cape(ctx, lm, w, h) {
+  var g = geo(lm, w, h), f = g.fw, chin = P(lm, 152, w, h);
+  at(ctx, chin, g.ang, function () {
+    [-1, 1].forEach(function (s) {
+      function shape(k) {
+        ctx.beginPath(); ctx.moveTo(s * f * .18 * k, f * .1);
+        ctx.lineTo(s * f * .4, -f * .02); ctx.lineTo(s * f * (.98 - .08 * (1 - k)), -f * (.62 - .1 * (1 - k)));
+        ctx.lineTo(s * f * (.88 - .05 * (1 - k)), f * .05); ctx.lineTo(s * f * .5, f * .42); ctx.lineTo(s * f * .2, f * .36); ctx.closePath();
+      }
+      shape(1); ctx.fillStyle = "#0a0708"; ctx.fill();
+      shape(.8); ctx.fillStyle = "#7d0a1c"; ctx.globalAlpha = .9; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = "#0a0708"; ctx.lineWidth = Math.max(2, f * .012); shape(1); ctx.stroke();
+    });
+  });
+}
+
 function drawFilter(ctx, lm, w, h, id, t) {
   t = t || 0;
   var g = geo(lm, w, h), f = g.fw, a = g.ang, m = mid(g.eA, g.eB);
@@ -1505,6 +1730,17 @@ function drawFilter(ctx, lm, w, h, id, t) {
         ctx.beginPath(); ctx.moveTo(s * d * .9, -d * .05); ctx.lineTo(s * f * .52, -d * .02); ctx.stroke();
       });
     });
+  } else if (id === "goth") {
+    gothMakeup(ctx, lm, w, h, "rgba(55,10,45,.85)");
+  } else if (id === "rose") {
+    roseCrown(ctx, lm, w, h);
+    ctx.save(); lipsPath(ctx, lm, w, h); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "rgba(110,8,30,.7)"; ctx.fill(); ctx.restore();
+  } else if (id === "bats") {
+    batsAround(ctx, lm, w, h, t);
+  } else if (id === "vampire" || id === "count") {
+    if (id === "count") cape(ctx, lm, w, h);
+    ctx.save(); lipsPath(ctx, lm, w, h); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "rgba(80,0,25,.5)"; ctx.fill(); ctx.restore();
+    redEyes(ctx, lm, w, h, t); fangs(ctx, lm, w, h);
   } else if (HERO[id]) {
     heroHair(ctx, lm, w, h, t, HERO[id]);
   } else if (id === "anime") {
@@ -1520,15 +1756,32 @@ function drawFilter(ctx, lm, w, h, id, t) {
 }
 
 function camStatus(t) { $("camStatus").textContent = t || ""; }
+function buildCats() {
+  var row = $("cats"); row.textContent = "";
+  CATS.forEach(function (c) {
+    var b = make("button", null, c[1]); b.type = "button"; b.setAttribute("aria-pressed", String(c[0] === curCat));
+    b.addEventListener("click", function () {
+      curCat = c[0];
+      Array.prototype.forEach.call(row.children, function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      var first = FILTERS.filter(function (f) { return f.cat === curCat; })[0];
+      if (first) pickFilter(first);
+      buildStrip(); $("strip").scrollLeft = 0;
+    });
+    row.appendChild(b);
+  });
+}
+function pickFilter(fl) {
+  filterId = fl.id; lastFaces = [];
+  camStatus(fl.face && !faceReady ? (faceFailed ? "Face effects couldn't load. The photo looks still work." : "Loading face effects...") : (fl.warp && !warpInit() ? "This phone can't do face warps." : ""));
+}
 function buildStrip() {
   var strip = $("strip"); strip.textContent = "";
-  FILTERS.forEach(function (fl) {
+  FILTERS.filter(function (f) { return f.cat === "all" || f.cat === curCat; }).forEach(function (fl) {
     var b = make("button"); b.type = "button"; b.setAttribute("aria-pressed", String(fl.id === filterId)); b.setAttribute("aria-label", fl.label + " filter");
     var dot = make("span", "dot"); dot.style.backgroundImage = fl.swatch; dot.setAttribute("aria-hidden", "true");
     b.appendChild(dot); b.appendChild(make("span", null, fl.label));
     b.addEventListener("click", function () {
-      filterId = fl.id; lastFaces = [];
-      camStatus(fl.face && !faceReady ? (faceFailed ? "Face effects couldn't load. The photo looks still work." : "Loading face effects...") : "");
+      pickFilter(fl);
       Array.prototype.forEach.call(strip.children, function (x) { x.setAttribute("aria-pressed", String(x === b)); });
       b.scrollIntoView({ inline: "center", block: "nearest", behavior: reduce ? "auto" : "smooth" });
     });
@@ -1550,6 +1803,7 @@ function camLoop() {
     if (mirror) { camCtx.translate(w, 0); camCtx.scale(-1, 1); }
     camCtx.drawImage(v, 0, 0, w, h);
     camCtx.restore();
+    if (fl.warp && lastFaces.length) warp(camCtx, w, h, lensesFor(fl.id, lastFaces, w, h, mirror));
     if (fl.id !== "none") applyGrade(camCtx, w, h, fl.id);
     if (fl.face) {
       if (inFlight && performance.now() - inFlightAt > 1500) inFlight = false;
@@ -1566,7 +1820,7 @@ function camLoop() {
 }
 function openCam() {
   var cam = $("cam"); cam.classList.add("open"); cam.classList.remove("review"); $("camShot").hidden = true;
-  buildStrip(); camOn = true; lastFaces = [];
+  buildCats(); buildStrip(); camOn = true; lastFaces = [];
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camStatus("This browser can't open the camera here."); return; }
   camStatus("Starting camera...");
   startFaceWorker();
@@ -1703,7 +1957,7 @@ setRich($("title"), "Answer to your {APP} ask...");
 document.title = plain("Answer to Your {APP} Ask");
 build();
 setInterval(tickClock, 1000);
-window.__drawFilter = drawFilter; window.__applyGrade = applyGrade; window.__faceColor = faceColor;
+window.__drawFilter = drawFilter; window.__applyGrade = applyGrade; window.__faceColor = faceColor; window.__warp = function (c, faces, w, h, id) { warp(c, w, h, lensesFor(id, faces, w, h, false)); };
 </script>
 </body>
 </html>
