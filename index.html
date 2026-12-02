@@ -267,7 +267,7 @@ var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
 /* Version stamp. Each new version hides today's fine print and reply again, so changes show right away. */
-var BUILD = "20261202014024";
+var BUILD = "20261202020733";
 /* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
 var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 /* Face filter engine (runs on the phone; nothing is uploaded). */
@@ -1036,20 +1036,27 @@ var camStream = null, camFacing = "user", camOn = false, camRAF = 0;
 var filterId = "film", lastFaces = [], lastVT = -1, shotBlob = null;
 var camVideo = $("camVideo"), camCanvas = $("camCanvas"), camCtx = camCanvas.getContext("2d");
 
-/* The face tracker runs in a background worker, so loading it never freezes the page.
-   The worker gets a small copy of each frame and sends back only the points the filters use. */
+/* Face tracking runs in a background worker so the page never freezes. It returns the full 478-point face mesh
+   (irises included) plus expression scores. The exact camera frame that was tracked is held and shown with its own
+   landmarks, so effects stay glued to the face while the head moves. */
 var OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
 var EYE_A = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246];
 var EYE_B = [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466];
 var LIPS = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185];
-var NEED = (function () {
-  var seen = {}, out = [];
-  [[33, 133, 362, 263, 234, 454, 10, 1, 0, 13, 50, 280], OVAL, EYE_A, EYE_B, LIPS].forEach(function (g) { g.forEach(function (i) { if (!seen[i]) { seen[i] = 1; out.push(i); } }); });
-  return out;
-})();
+var INNER = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191];
+var UP_IN = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308];
+var EYES = [
+  { ring: EYE_A, up: [160, 159, 158], lo: [144, 145, 153], outer: 33, inner: 133, iris: 468, irisRing: [469, 470, 471, 472],
+    lid: [133, 173, 157, 158, 159, 160, 161, 246, 33], low: [133, 155, 154, 153, 145, 144, 163, 7, 33], brow: [55, 65, 52, 53, 46] },
+  { ring: EYE_B, up: [387, 386, 385], lo: [373, 374, 380], outer: 263, inner: 362, iris: 473, irisRing: [474, 475, 476, 477],
+    lid: [362, 398, 384, 385, 386, 387, 388, 466, 263], low: [362, 382, 381, 380, 374, 373, 390, 249, 263], brow: [285, 295, 282, 283, 276] }
+];
+var BS = ["eyeWideLeft", "eyeWideRight", "jawOpen", "mouthSmileLeft", "mouthSmileRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight", "browDownLeft", "browDownRight", "mouthPucker", "cheekPuff"];
+var TRACK_W = 640;
 var WORKER_SRC = [
   "var exports = {}, module = { exports: exports };",
-  "var NEED = " + JSON.stringify(NEED) + ", lm = null, ready = false;",
+  "var BS = " + JSON.stringify(BS) + ", BSI = {}, lm = null, ready = false;",
+  "BS.forEach(function (n, i) { BSI[n] = i; });",
   "self.onmessage = function (e) {",
   "  var d = e.data;",
   "  if (d.type === 'init') {",
@@ -1059,27 +1066,30 @@ var WORKER_SRC = [
   "      return V.FilesetResolver.forVisionTasks(d.base + '/wasm').then(function (files) { return [V, files]; });",
   "    }).then(function (vf) {",
   "      var V = vf[0], files = vf[1];",
-  "      function create(delegate) { return V.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: d.model, delegate: delegate }, runningMode: 'VIDEO', numFaces: 3 }); }",
+  "      function create(delegate) { return V.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: d.model, delegate: delegate }, runningMode: 'VIDEO', numFaces: 2, outputFaceBlendshapes: true }); }",
   "      return create('GPU').catch(function () { return create('CPU'); });",
   "    }).then(function (x) { lm = x; ready = true; postMessage({ type: 'ready' }); }, function () { postMessage({ type: 'error' }); });",
   "  } else if (d.type === 'frame') {",
-  "    var out = [];",
+  "    var faces = [], shapes = [];",
   "    if (ready) {",
   "      try {",
   "        var r = lm.detectForVideo(d.bmp, d.ts);",
-  "        (r.faceLandmarks || []).forEach(function (f) {",
-  "          var a = new Float32Array(NEED.length * 2);",
-  "          NEED.forEach(function (i, k) { a[2 * k] = f[i].x; a[2 * k + 1] = f[i].y; });",
-  "          out.push(a);",
+  "        (r.faceLandmarks || []).forEach(function (f, j) {",
+  "          var a = new Float32Array(f.length * 3), b = new Float32Array(BS.length), c = r.faceBlendshapes && r.faceBlendshapes[j];",
+  "          for (var i = 0; i < f.length; i++) { a[3 * i] = f[i].x; a[3 * i + 1] = f[i].y; a[3 * i + 2] = f[i].z; }",
+  "          if (c) c.categories.forEach(function (k) { var q = BSI[k.categoryName]; if (q != null) b[q] = k.score; });",
+  "          faces.push(a); shapes.push(b);",
   "        });",
   "      } catch (err) {}",
   "    }",
   "    if (d.bmp && d.bmp.close) d.bmp.close();",
-  "    postMessage({ type: 'faces', faces: out });",
+  "    postMessage({ type: 'faces', faces: faces, shapes: shapes, slot: d.slot, ts: d.ts }, faces.map(function (a) { return a.buffer; }).concat(shapes.map(function (b) { return b.buffer; })));",
   "  }",
   "};"
 ].join("\n");
 var faceWorker = null, faceReady = false, faceFailed = false, inFlight = false, inFlightAt = 0;
+var heldC = [document.createElement("canvas"), document.createElement("canvas")], trackC = document.createElement("canvas");
+var trk = { slot: 0, shown: null, rtt: 50, sync: true, lastTs: 0, states: [] };
 
 function startFaceWorker() {
   if (faceWorker || faceFailed) return;
@@ -1090,29 +1100,108 @@ function startFaceWorker() {
     var d = e.data;
     if (d.type === "ready") { faceReady = true; if (camOn) camStatus(""); }
     else if (d.type === "error") { faceFailed = true; if (camOn && filterById(filterId).face) camStatus("Face effects couldn't load. The photo looks still work."); }
-    else if (d.type === "faces") { inFlight = false; lastFaces = smoothFaces(d.faces.map(toPoints)); }
+    else if (d.type === "faces") onFaces(d);
   };
   faceWorker.onerror = function () { faceFailed = true; inFlight = false; if (camOn && filterById(filterId).face) camStatus("Face effects couldn't load. The photo looks still work."); };
   faceWorker.postMessage({ type: "init", base: MP_BASE, model: MP_MODEL });
 }
-function toPoints(a) { var lm = []; NEED.forEach(function (i, k) { lm[i] = { x: a[2 * k], y: a[2 * k + 1] }; }); return lm; }
-function smoothFaces(faces) {
-  if (faces.length !== lastFaces.length) return faces;
-  return faces.map(function (f, j) {
-    var prev = lastFaces[j], out = [];
-    NEED.forEach(function (i) { out[i] = { x: prev[i].x * .35 + f[i].x * .65, y: prev[i].y * .35 + f[i].y * .65 }; });
-    return out;
-  });
+function onFaces(d) {
+  inFlight = false;
+  var rtt = performance.now() - d.ts;
+  trk.rtt = trk.rtt * .85 + rtt * .15;
+  trk.sync = trk.sync ? trk.rtt < 90 : trk.rtt < 65;  /* slow phones fall back to the live picture */
+  var dt = trk.lastTs ? Math.min(.25, Math.max(1 / 120, (d.ts - trk.lastTs) / 1000)) : 1 / 30;
+  trk.lastTs = d.ts;
+  var hc = heldC[d.slot];
+  lastFaces = trackFaces(d.faces, d.shapes, dt, hc.width, hc.height);
+  trk.shown = hc; trk.slot = 1 - d.slot;
+  if (camOn && filterById(filterId).face && camVideo.currentTime !== lastVT) { lastVT = camVideo.currentTime; sendFrame(camVideo, camVideo.videoWidth, camVideo.videoHeight); }
 }
 function sendFrame(v, w, h) {
+  if (!w || !h) return;
   inFlight = true; inFlightAt = performance.now();
-  var dw = Math.min(480, w), dh = Math.round(dw * h / w);
-  var make = function () { return createImageBitmap(v, { resizeWidth: dw, resizeHeight: dh, resizeQuality: "low" }); };
-  var p; try { p = make(); } catch (e) { p = Promise.reject(e); }
-  p.catch(function () { return createImageBitmap(v); }).then(function (bmp) {
+  var slot = trk.slot, hc = heldC[slot];
+  if (hc.width !== w || hc.height !== h) { hc.width = w; hc.height = h; }
+  hc.getContext("2d").drawImage(v, 0, 0, w, h);
+  var dw = Math.min(TRACK_W, w), dh = Math.round(dw * h / w);
+  if (trackC.width !== dw || trackC.height !== dh) { trackC.width = dw; trackC.height = dh; }
+  trackC.getContext("2d").drawImage(hc, 0, 0, dw, dh);
+  var ts = performance.now();
+  createImageBitmap(trackC).then(function (bmp) {
     if (!faceWorker) { if (bmp.close) bmp.close(); inFlight = false; return; }
-    faceWorker.postMessage({ type: "frame", bmp: bmp, ts: performance.now() }, [bmp]);
+    faceWorker.postMessage({ type: "frame", bmp: bmp, ts: ts, slot: slot }, [bmp]);
   }, function () { inFlight = false; });
+}
+/* One-euro filter: steady when still, quick when moving, so effects neither shake nor lag */
+function euroA(dt, cut) { return 1 / (1 + 1 / (2 * Math.PI * cut * dt)); }
+function euro(st, a, dt) {
+  var x = st.x, dx = st.dx, aD = euroA(dt, 1.2);
+  for (var i = 0; i < a.length; i++) {
+    dx[i] += aD * ((a[i] - x[i]) / dt - dx[i]);
+    x[i] += euroA(dt, 2.2 + 30 * Math.abs(dx[i])) * (a[i] - x[i]);
+  }
+}
+function trackFaces(raw, shapes, dt, w, h) {
+  var prev = trk.states, used = [], states = [];
+  raw.forEach(function (a, j) {
+    var best = -1, bd = .2;
+    prev.forEach(function (s, k) {
+      if (used.indexOf(k) >= 0 || s.x.length !== a.length) return;
+      var d = Math.hypot(s.x[3] - a[3], s.x[4] - a[4]); if (d < bd) { bd = d; best = k; }
+    });
+    var st;
+    if (best >= 0) { st = prev[best]; used.push(best); euro(st, a, dt); }
+    else st = { x: Float32Array.from(a), dx: new Float32Array(a.length), bs: Float32Array.from(shapes[j]), base: [0, 0] };
+    for (var q = 0; q < st.bs.length; q++) st.bs[q] += (shapes[j][q] - st.bs[q]) * .6;
+    states.push(st);
+  });
+  trk.states = states;
+  return states.map(function (st) {
+    var n = st.x.length / 3, lm = new Array(n);
+    for (var i = 0; i < n; i++) lm[i] = { x: st.x[3 * i], y: st.x[3 * i + 1], z: st.x[3 * i + 2] };
+    return analyze(lm, st, w, h);
+  });
+}
+function v3(lm, i, w, h) { return [lm[i].x * w, lm[i].y * h, (lm[i].z || 0) * w]; }
+function vsub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function vlen(a) { return Math.hypot(a[0], a[1], a[2]); }
+function vsc(a, k) { return [a[0] * k, a[1] * k, a[2] * k]; }
+function vdot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+/* Head pose (a 3D frame on the face) and expressions: eye openness, gaze, mouth, smile, brows */
+function analyze(lm, st, w, h) {
+  st = st || { bs: new Float32Array(BS.length), base: [0, 0] };
+  lm.st = st;
+  var R = vsub(v3(lm, 454, w, h), v3(lm, 234, w, h)), f = vlen(R) || 1; R = vsc(R, 1 / f);
+  var D = vsub(v3(lm, 152, w, h), v3(lm, 10, w, h)); D = vsub(D, vsc(R, vdot(D, R))); D = vsc(D, 1 / (vlen(D) || 1));
+  var F = [R[1] * D[2] - R[2] * D[1], R[2] * D[0] - R[0] * D[2], R[0] * D[1] - R[1] * D[0]];
+  if (F[2] > 0) F = vsc(F, -1);
+  var dl = Math.hypot(D[0], D[1]) || 1, rl = Math.hypot(R[0], R[1]) || 1;
+  lm.fr = { R: R, D: D, F: F, f: f, u: { x: R[0] / rl, y: R[1] / rl }, dn: { x: D[0] / dl, y: D[1] / dl }, dl: dl };
+  var B = {}; BS.forEach(function (k, i) { B[k] = st.bs[i] || 0; });
+  var hasIris = lm.length > 477;
+  var eyes = EYES.map(function (E, k) {
+    var o = P(lm, E.outer, w, h), q = P(lm, E.inner, w, h), ew = dist(o, q) || 1;
+    var ew3 = vlen(vsub(v3(lm, E.outer, w, h), v3(lm, E.inner, w, h))) || ew, ear = 0;
+    for (var j = 0; j < 3; j++) ear += dist(P(lm, E.up[j], w, h), P(lm, E.lo[j], w, h));
+    ear /= 3 * ew3 * dl;
+    var base = st.base[k] || Math.max(.22, ear);
+    if (ear > base) base += (ear - base) * .2; else if (ear > base * .7) base += (ear - base) * .01;
+    base = Math.min(.42, Math.max(.18, base)); st.base[k] = base;
+    var open = Math.max(0, Math.min(1.35, (ear - .06) / (base - .06)));
+    var cen = eyeCenter(lm, E.ring, w, h), ic = hasIris ? P(lm, E.iris, w, h) : cen, ir = 0;
+    if (hasIris) { E.irisRing.forEach(function (i) { ir += dist(ic, P(lm, i, w, h)); }); ir /= 4; } else ir = ew * .2;
+    var rx = ic.x - cen.x, ry = ic.y - cen.y, u = lm.fr.u, dn = lm.fr.dn;
+    return { E: E, open: open, iris: ic, irisR: ir, center: cen, mid: mid(o, q), outerP: o, innerP: q, w: ew, w3: ew3,
+      gx: (rx * u.x + ry * u.y) / (ew / 2), gy: (rx * dn.x + ry * dn.y) / (ew / 2) };
+  });
+  var mw = dist(P(lm, 61, w, h), P(lm, 291, w, h)) || 1;
+  lm.ex = {
+    eyes: eyes, mouth: Math.max(0, Math.min(1, (dist(P(lm, 13, w, h), P(lm, 14, w, h)) / mw - .04) / .42)),
+    smile: (B.mouthSmileLeft + B.mouthSmileRight) / 2, wide: (B.eyeWideLeft + B.eyeWideRight) / 2,
+    browUp: Math.max(B.browInnerUp, (B.browOuterUpLeft + B.browOuterUpRight) / 2), browDown: (B.browDownLeft + B.browDownRight) / 2,
+    pucker: B.mouthPucker, puff: B.cheekPuff
+  };
+  return lm;
 }
 
 function P(lm, i, w, h) { return { x: lm[i].x * w, y: lm[i].y * h }; }
@@ -1122,7 +1211,7 @@ function geo(lm, w, h) {
   var eA = mid(P(lm, 33, w, h), P(lm, 133, w, h)), eB = mid(P(lm, 362, w, h), P(lm, 263, w, h));
   return {
     eA: eA, eB: eB, eyeD: dist(eA, eB), ang: Math.atan2(eB.y - eA.y, eB.x - eA.x),
-    fw: dist(P(lm, 234, w, h), P(lm, 454, w, h)),
+    fw: lm.fr ? lm.fr.f : dist(P(lm, 234, w, h), P(lm, 454, w, h)),
     top: P(lm, 10, w, h), nose: P(lm, 1, w, h), upLip: P(lm, 0, w, h), lipIn: P(lm, 13, w, h),
     cheekA: P(lm, 50, w, h), cheekB: P(lm, 280, w, h)
   };
@@ -1262,7 +1351,7 @@ function faceColor(ctx, faces, w, h, mirror, id, t) {
     softFill(m, function () { loopPath(m, oval, .985); }, Math.max(2, fw * .045), mw);
     m.globalCompositeOperation = "destination-out";
     softFill(m, function () { loopPath(m, ptsOf(lm, EYE_A, mw, mh, mw, mirror), 1.12); loopPath(m, ptsOf(lm, EYE_B, mw, mh, mw, mirror), 1.12); }, Math.max(1.5, fw * .02), mw);
-    softFill(m, function () { loopPath(m, ptsOf(lm, LIPS, mw, mh, mw, mirror), 1.0); }, Math.max(1.5, fw * .012), mw);
+    softFill(m, function () { loopPath(m, ptsOf(lm, INNER, mw, mh, mw, mirror), 1.0); }, Math.max(1.5, fw * .01), mw);
     m.globalCompositeOperation = "source-over";
     oval.forEach(function (p) {
       if (!box) box = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
@@ -1369,46 +1458,6 @@ function manga(ctx, w, h, t) {
   grain(ctx, w, h, .12);
 }
 
-/* --- anime eyes --- */
-function animeEyes(ctx, lm, w, h, t, pal, intense) {
-  pal = pal || ["#1d1236", "#5b3bd6", "#b9a3ff"];
-  var g = geo(lm, w, h), f = g.fw, a = g.ang;
-  [[EYE_A, -1], [EYE_B, 1]].forEach(function (e) {
-    var pts = e[0].map(function (i) { return P(lm, i, w, h); }), cx = 0, cy = 0;
-    pts.forEach(function (p) { cx += p.x; cy += p.y; }); cx /= pts.length; cy /= pts.length;
-    var ew = dist(P(lm, e[0][0], w, h), P(lm, e[0][8], w, h)) * 1.5, eh = ew * (intense ? .95 : 1.12), side = e[1];
-    at(ctx, { x: cx, y: cy - eh * .08 }, a, function () {
-      ctx.beginPath(); ctx.ellipse(0, 0, ew * .52, eh * .5, 0, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill();
-      var ig = ctx.createLinearGradient(0, -eh * .45, 0, eh * .45);
-      ig.addColorStop(0, pal[0]); ig.addColorStop(.45, pal[1]); ig.addColorStop(1, pal[2]);
-      ctx.beginPath(); ctx.ellipse(0, eh * .02, ew * .34, eh * .44, 0, 0, Math.PI * 2); ctx.fillStyle = ig; ctx.fill();
-      ctx.beginPath(); ctx.ellipse(0, eh * .02, ew * .16, eh * .22, 0, 0, Math.PI * 2); ctx.fillStyle = pal[0]; ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath(); ctx.ellipse(-side * ew * .1, -eh * .17, ew * .11, eh * .13, -.4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(side * ew * .12, eh * .2, ew * .05, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#140c1c"; ctx.lineCap = "round"; ctx.lineWidth = Math.max(3, eh * (intense ? .14 : .1));
-      ctx.beginPath(); ctx.ellipse(0, 0, ew * .54, eh * .52, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
-      ctx.lineWidth = Math.max(2, eh * .06);
-      ctx.beginPath(); ctx.moveTo(side * ew * .5, -eh * .12); ctx.lineTo(side * ew * .68, -eh * .3); ctx.stroke();
-      ctx.lineWidth = Math.max(1.5, eh * .03);
-      ctx.beginPath(); ctx.ellipse(0, 0, ew * .48, eh * .48, 0, Math.PI * .25, Math.PI * .75); ctx.stroke();
-    });
-  });
-  if (!intense) [g.cheekA, g.cheekB].forEach(function (c) {
-    var rg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, f * .1);
-    rg.addColorStop(0, "rgba(255,110,150,.45)"); rg.addColorStop(1, "rgba(255,110,150,0)");
-    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(c.x, c.y, f * .1, 0, Math.PI * 2); ctx.fill();
-    at(ctx, c, a, function () {
-      ctx.strokeStyle = "rgba(230,60,110,.85)"; ctx.lineWidth = Math.max(1.5, f * .009); ctx.lineCap = "round";
-      [-1, 0, 1].forEach(function (k) { ctx.beginPath(); ctx.moveTo(k * f * .03 - f * .012, f * .02); ctx.lineTo(k * f * .03 + f * .012, -f * .02); ctx.stroke(); });
-    });
-  });
-  var m = mid(g.eA, g.eB);
-  at(ctx, m, a, function () {
-    ctx.fillStyle = "#ffffff"; ctx.shadowColor = "rgba(255,200,240,.9)"; ctx.shadowBlur = f * .04;
-    [[.66, -.42, .05], [-.7, -.3, .035]].forEach(function (s, i) { star4(ctx, s[0] * f, s[1] * f, s[2] * f * (.6 + .4 * Math.abs(Math.sin(t * .003 + i)))); ctx.fill(); });
-  });
-}
 
 /* --- original anime "Hero" look: spiky glossy hair that tracks the head, intense eyes, sparkle aura --- */
 var HERO = {
@@ -1419,7 +1468,8 @@ var HERO = {
 function heroHair(ctx, lm, w, h, t, c) {
   var g = geo(lm, w, h), f = g.fw, a = g.ang;
   animeEyes(ctx, lm, w, h, t, c.eye, true);
-  at(ctx, g.top, a, function () {
+  var power = Math.min(1, lm.ex.browDown * 1.6 + lm.ex.mouth * .8);
+  plane(ctx, lm, g.top, function () {
     var lw = Math.max(2, f * .013), cy0 = -.1 * f, n = 9, span = Math.PI * .96, crown = [];
     for (var i = 0; i <= n; i++) {
       var ang = Math.PI * 1.02 + i * span / n;
@@ -1442,7 +1492,7 @@ function heroHair(ctx, lm, w, h, t, c) {
     gr.addColorStop(0, c.light); gr.addColorStop(.45, c.mid); gr.addColorStop(1, c.dark);
     ctx.lineJoin = "round"; ctx.strokeStyle = c.line; ctx.lineWidth = lw;
     [-1, 1].forEach(function (s) { lock(s); ctx.fillStyle = gr; ctx.fill(); ctx.stroke(); });
-    ctx.save(); ctx.shadowColor = c.glow; ctx.shadowBlur = f * .16; mainPath(); ctx.fillStyle = gr; ctx.fill(); ctx.restore();
+    ctx.save(); ctx.shadowColor = c.glow; ctx.shadowBlur = f * (.14 + .22 * power); mainPath(); ctx.fillStyle = gr; ctx.fill(); ctx.restore();
     mainPath(); ctx.stroke();
     ctx.save(); mainPath(); ctx.clip();
     ctx.strokeStyle = c.line; ctx.globalAlpha = .3; ctx.lineWidth = Math.max(1.5, f * .008);
@@ -1456,7 +1506,7 @@ function heroHair(ctx, lm, w, h, t, c) {
     ctx.restore();
     ctx.fillStyle = "#ffffff"; ctx.shadowColor = c.glow; ctx.shadowBlur = f * .05;
     [[-.86, -.42, .06], [.88, -.62, .05], [.22, -1.12, .055], [-.5, -1.0, .035], [.95, .02, .04], [-.95, .12, .035]].forEach(function (s, i) {
-      star4(ctx, s[0] * f, s[1] * f, s[2] * f * (.5 + .5 * Math.abs(Math.sin(t * .003 + i * 1.3)))); ctx.fill();
+      star4(ctx, s[0] * f, s[1] * f, s[2] * f * (1 + power * .8) * (.5 + .5 * Math.abs(Math.sin(t * .003 + i * 1.3)))); ctx.fill();
     });
   });
 }
@@ -1510,11 +1560,12 @@ function eyeCenter(lm, idx, w, h) { var x = 0, y = 0; idx.forEach(function (i) {
 function lensesFor(id, faces, w, h, mirror) {
   var L = [];
   faces.slice(0, 2).forEach(function (lm) {
-    var g = geo(lm, w, h), f = g.fw;
+    if (!lm.fr) analyze(lm, null, w, h);
+    var g = geo(lm, w, h), f = g.fw, ex = lm.ex;
     function add(p, r, s, sw) { if (L.length < 4) L.push({ x: mirror ? w - p.x : p.x, y: p.y, r: r, s: s || 0, sw: sw || 0 }); }
-    if (id === "bugeyes") { add(eyeCenter(lm, EYE_A, w, h), g.eyeD * .48, .55); add(eyeCenter(lm, EYE_B, w, h), g.eyeD * .48, .55); }
-    else if (id === "bignose") add({ x: g.nose.x, y: g.nose.y - f * .03 }, f * .3, .62);
-    else if (id === "bigmouth") add(eyeCenter(lm, LIPS, w, h), f * .32, .58);
+    if (id === "bugeyes") ex.eyes.forEach(function (e) { add(mid(e.center, e.iris, .6), e.w3 * 1.2, .55); });
+    else if (id === "bignose") add(mid(g.nose, P(lm, 6, w, h), .12), f * .3, .62);
+    else if (id === "bigmouth") add(mid(P(lm, 13, w, h), P(lm, 14, w, h)), f * (.3 + .06 * ex.mouth), .58);
     else if (id === "tinyface") add(mid(mid(g.eA, g.eB), g.nose, .6), f * .95, -.55);
     else if (id === "bigbrain") { add(mid(g.top, mid(g.eA, g.eB), .4), f * .62, .55); add(P(lm, 152, w, h), f * .4, -.45); }
     else if (id === "swirl") add(g.nose, f * .62, 0, 2.8);
@@ -1542,81 +1593,228 @@ function smooth(ctx, pts) {
   for (var i = 1; i < pts.length - 1; i++) { var q = mid(pts[i], pts[i + 1]); ctx.quadraticCurveTo(pts[i].x, pts[i].y, q.x, q.y); }
   ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
 }
-function lipsPath(ctx, lm, w, h) {
-  var pts = LIPS.map(function (i) { return P(lm, i, w, h); }), n = pts.length;
-  ctx.beginPath(); ctx.moveTo(mid(pts[n - 1], pts[0]).x, mid(pts[n - 1], pts[0]).y);
-  for (var i = 0; i < n; i++) { var q = mid(pts[i], pts[(i + 1) % n]); ctx.quadraticCurveTo(pts[i].x, pts[i].y, q.x, q.y); }
-  ctx.closePath();
-}
 var LID_A = [133, 173, 157, 158, 159, 160, 161, 246, 33], LID_B = [362, 398, 384, 385, 386, 387, 388, 466, 263];
-function gothMakeup(ctx, lm, w, h, lipColor) {
-  var g = geo(lm, w, h), f = g.fw;
-  [EYE_A, EYE_B].forEach(function (E) {
-    var c = eyeCenter(lm, E, w, h), rg = ctx.createRadialGradient(c.x, c.y - f * .02, f * .02, c.x, c.y - f * .02, f * .17);
-    rg.addColorStop(0, "rgba(40,20,60,.75)"); rg.addColorStop(1, "rgba(40,20,60,0)");
-    ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(c.x, c.y - f * .02, f * .17, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-  });
-  [LID_A, LID_B].forEach(function (L) {
-    var pts = L.map(function (i) { return P(lm, i, w, h); }), inner = pts[0], outer = pts[pts.length - 1];
-    var dx = outer.x - inner.x, dy = outer.y - inner.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
-    var up = { x: uy * (dx > 0 ? 1 : -1), y: -Math.abs(ux) };
-    var tip = { x: outer.x + ux * f * .1 + up.x * f * .01, y: outer.y + uy * f * .1 - f * .055 };
-    ctx.save(); ctx.strokeStyle = "#0b0710"; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = Math.max(2, f * .014);
-    ctx.beginPath(); smooth(ctx, pts); ctx.lineTo(tip.x, tip.y); ctx.stroke(); ctx.restore();
-  });
-  ctx.save(); lipsPath(ctx, lm, w, h); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = lipColor; ctx.fill(); ctx.restore();
+
+/* --- drawing helpers that follow the head in 3D --- */
+function plane(ctx, lm, o, fn) {
+  /* face-plane coordinates: x along the face's right, y along the face's down; 1 unit = 1 px when facing the camera */
+  var R = lm.fr.R, D = lm.fr.D;
+  ctx.save(); ctx.transform(R[0], R[1], D[0], D[1], o.x, o.y); fn(); ctx.restore();
 }
-function redEyes(ctx, lm, w, h, t) {
-  [[EYE_A, 33, 133], [EYE_B, 263, 362]].forEach(function (e) {
-    var c = eyeCenter(lm, e[0], w, h), ew = dist(P(lm, e[1], w, h), P(lm, e[2], w, h)), r = ew * .3;
-    var pulse = .85 + .15 * Math.sin(t * .004);
-    ctx.save(); ctx.globalCompositeOperation = "color"; ctx.fillStyle = "#ff1430";
-    ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+function eyeFrame(ctx, lm, o, fn) {
+  /* like plane(), but x keeps its on-screen length so shapes match the eye's real width when the head turns */
+  var u = lm.fr.u, D = lm.fr.D;
+  ctx.save(); ctx.transform(u.x, u.y, D[0], D[1], o.x, o.y); fn(); ctx.restore();
+}
+function at3(lm, o, a, b, c) {
+  var fr = lm.fr; return { x: o.x + fr.R[0] * a + fr.D[0] * b + fr.F[0] * c, y: o.y + fr.R[1] * a + fr.D[1] * b + fr.F[1] * c, d: fr.R[2] * a + fr.D[2] * b + fr.F[2] * c };
+}
+function feather(ctx, blur, color, path) {
+  /* soft-edged fill: the shape is drawn off-canvas and only its blurred shadow lands, so it works under any transform */
+  var m = ctx.getTransform(), off = ctx.canvas.width * 3;
+  ctx.save(); ctx.setTransform(m.a, m.b, m.c, m.d, m.e - off, m.f);
+  ctx.shadowOffsetX = off; ctx.shadowOffsetY = 0; ctx.shadowBlur = Math.max(1, blur); ctx.shadowColor = color; ctx.fillStyle = "#000";
+  ctx.beginPath(); path(); ctx.fill(); ctx.restore();
+}
+function pts(lm, idx, w, h) { return idx.map(function (i) { return P(lm, i, w, h); }); }
+function lipsRing(ctx, lm, w, h) { ctx.beginPath(); loopPath(ctx, pts(lm, LIPS, w, h), 1); loopPath(ctx, pts(lm, INNER, w, h), 1); }
+function along(p, i0, i1, frac) {
+  var step = i1 > i0 ? 1 : -1, total = 0, i;
+  for (i = i0; i !== i1; i += step) total += dist(p[i], p[i + step]);
+  var want = total * frac;
+  for (i = i0; i !== i1; i += step) {
+    var d = dist(p[i], p[i + step]);
+    if (want <= d) return mid(p[i], p[i + step], d ? want / d : 0);
+    want -= d;
+  }
+  return p[i1];
+}
+function clampG(g) { return Math.max(-1, Math.min(1, g)); }
+
+/* --- anime eyes: drawn over the real eyes, they blink, wink, squint, widen and look around with her --- */
+function animeEyes(ctx, lm, w, h, t, pal, intense) {
+  pal = pal || ["#1d1236", "#5b3bd6", "#b9a3ff"];
+  var ex = lm.ex, fr = lm.fr, f = fr.f, u = fr.u;
+  ex.eyes.forEach(function (e, i) {
+    var side = ((e.outerP.x - e.innerP.x) * u.x + (e.outerP.y - e.innerP.y) * u.y) > 0 ? 1 : -1;
+    var W = e.w * 1.65, Hm = e.w3 * (intense ? .86 : 1.1), o = e.open, sm = ex.smile;
+    var c = { x: e.mid.x + fr.D[0] * Hm * .06, y: e.mid.y + fr.D[1] * Hm * .06 };
+    var xi = -side * W * .5, xo = side * W * .5, lw = Math.max(2, Hm * (intense ? .13 : .1));
+    eyeFrame(ctx, lm, c, function () {
+      ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#140c1c"; ctx.lineWidth = lw;
+      if (o < .24) {
+        ctx.beginPath();
+        if (sm > .35) { ctx.moveTo(xi * .9, Hm * .06); ctx.quadraticCurveTo(0, -Hm * .42, xo * .9, Hm * .06); ctx.stroke(); }
+        else {
+          ctx.moveTo(xi, -Hm * .04); ctx.quadraticCurveTo(0, Hm * .2, xo, -Hm * .1); ctx.stroke();
+          ctx.lineWidth = lw * .55;
+          [[.78, -.04, .95, -.2], [.62, .02, .74, -.14]].forEach(function (l) { ctx.beginPath(); ctx.moveTo(side * W * .5 * l[0], Hm * l[1]); ctx.lineTo(side * W * .5 * l[2], Hm * l[3]); ctx.stroke(); });
+        }
+        return;
+      }
+      var k = o >= 1 ? 1 + (o - 1) * .45 : .3 + .7 * (o - .24) / .76;
+      var top = -Hm * .56 * k, bot = Hm * .44 * Math.min(1.08, .6 + .4 * k), oy = top * .28;
+      if (intense) { top = -Hm * .5 * k; oy = top * .4; }
+      function topCurve() { ctx.moveTo(xi, 0); ctx.bezierCurveTo(xi + side * W * .1, top * 1.08, xo - side * W * .32, top * 1.12, xo, oy); }
+      function shape() { ctx.beginPath(); topCurve(); ctx.bezierCurveTo(xo - side * W * .06, bot * .95, xi + side * W * .28, bot * 1.1, xi, 0); ctx.closePath(); }
+      shape(); ctx.fillStyle = "#ffffff"; ctx.fill();
+      ctx.save(); ctx.clip();
+      var ix = clampG(e.gx * 1.7) * W * .24, iy = Hm * .06 + clampG(e.gy * 1.7) * Hm * .22, rx = W * (intense ? .25 : .29), ry = Hm * (intense ? .36 : .42);
+      var pk = 1 - .4 * Math.min(1, ex.wide + ex.mouth * .5);
+      var ig = ctx.createLinearGradient(0, iy - ry, 0, iy + ry);
+      ig.addColorStop(0, pal[0]); ig.addColorStop(.45, pal[1]); ig.addColorStop(1, pal[2]);
+      ctx.beginPath(); ctx.ellipse(ix, iy, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = ig; ctx.fill();
+      ctx.lineWidth = Math.max(1.5, Hm * .03); ctx.strokeStyle = pal[0]; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(ix, iy + ry * .06, rx * .46 * pk, ry * .5 * pk, 0, 0, Math.PI * 2); ctx.fillStyle = pal[0]; ctx.fill();
+      var sh = ctx.createLinearGradient(0, top, 0, top + Hm * .35);
+      sh.addColorStop(0, "rgba(30,15,50,.45)"); sh.addColorStop(1, "rgba(30,15,50,0)");
+      ctx.fillStyle = sh; ctx.fillRect(-W, top - Hm, W * 2, Hm * 1.4);
+      var tw = .75 + .25 * Math.sin(t * .006 + i * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.ellipse(ix - side * rx * .3, iy - ry * .42, rx * .34 * tw, ry * .22 * tw, -.5 * side, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ix + side * rx * .38, iy + ry * .38, rx * .13, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = .7; ctx.beginPath(); ctx.arc(ix + side * rx * .05, iy - ry * .05, rx * .07, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.restore();
+      ctx.strokeStyle = "#140c1c"; ctx.lineWidth = lw;
+      ctx.beginPath(); topCurve(); ctx.lineTo(xo + side * W * .1, oy - Hm * .12); ctx.stroke();
+      ctx.lineWidth = lw * .5;
+      [[.02, -.05, .1, -.22], [-.12, -.12, -.06, -.3]].forEach(function (l) {
+        ctx.beginPath(); ctx.moveTo(xo + side * W * l[0], oy + Hm * l[1]); ctx.lineTo(xo + side * W * l[2], oy + Hm * l[3]); ctx.stroke();
+      });
+      ctx.lineWidth = Math.max(1.5, lw * .32);
+      ctx.beginPath(); ctx.moveTo(xo - side * W * .04, oy * .2 + bot * .45); ctx.quadraticCurveTo(xo - side * W * .3, bot * 1.02, xi + side * W * .45, bot * .95); ctx.stroke();
+    });
+  });
+  if (intense) return;
+  var g = geo(lm, w, h), glow = .28 + .5 * ex.smile;
+  [g.cheekA, g.cheekB].forEach(function (c) {
+    var r = f * .1, rg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
+    rg.addColorStop(0, "rgba(255,110,150," + glow + ")"); rg.addColorStop(1, "rgba(255,110,150,0)");
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill();
+    plane(ctx, lm, c, function () {
+      ctx.strokeStyle = "rgba(230,60,110," + (.5 + .4 * ex.smile) + ")"; ctx.lineWidth = Math.max(1.5, f * .009); ctx.lineCap = "round";
+      [-1, 0, 1].forEach(function (k) { ctx.beginPath(); ctx.moveTo(k * f * .03 - f * .012, f * .02); ctx.lineTo(k * f * .03 + f * .012, -f * .02); ctx.stroke(); });
+    });
+  });
+  plane(ctx, lm, mid(g.eA, g.eB), function () {
+    ctx.fillStyle = "#ffffff"; ctx.shadowColor = "rgba(255,200,240,.9)"; ctx.shadowBlur = f * .04;
+    var extra = ex.mouth > .4 || ex.wide > .4 ? 1.5 : 1;
+    [[.66, -.42, .05], [-.7, -.3, .035], [.75, -.12, .025]].forEach(function (s, i) { star4(ctx, s[0] * f, s[1] * f, s[2] * f * extra * (.6 + .4 * Math.abs(Math.sin(t * .003 + i)))); ctx.fill(); });
+  });
+}
+
+/* --- vampire: the real irises turn red with a slit pupil, glowing when the eyes are open; fangs come out from under
+   the upper lip and grow when the mouth opens --- */
+function vampEyes(ctx, lm, w, h, t) {
+  var ex = lm.ex, fr = lm.fr, pulse = .85 + .15 * Math.sin(t * .004);
+  ex.eyes.forEach(function (e) {
+    var vis = Math.max(0, Math.min(1, (e.open - .12) / .3)); if (!vis) return;
+    var ic = e.iris, r = Math.max(2, e.irisR * 1.08);
+    ctx.save(); ctx.beginPath(); loopPath(ctx, pts(lm, e.E.ring, w, h), 1); ctx.clip();
+    ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "rgba(255,160,160,.6)"; ctx.fill();
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = vis;
+    var g = ctx.createRadialGradient(ic.x, ic.y, r * .1, ic.x, ic.y, r);
+    g.addColorStop(0, "#ffcf6a"); g.addColorStop(.28, "#ff2a1a"); g.addColorStop(.8, "#a3000f"); g.addColorStop(1, "#330005");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ic.x, ic.y, r, 0, Math.PI * 2); ctx.fill();
+    eyeFrame(ctx, lm, ic, function () {
+      ctx.fillStyle = "#140004"; ctx.beginPath(); ctx.ellipse(0, 0, r * .17, r * .72, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.beginPath(); ctx.arc(-r * .38, -r * .36, r * .17, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
     ctx.save(); ctx.globalCompositeOperation = "screen";
-    var rg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r * 2.2 * pulse);
-    rg.addColorStop(0, "rgba(255,40,60,.85)"); rg.addColorStop(.35, "rgba(255,0,30,.35)"); rg.addColorStop(1, "rgba(255,0,30,0)");
-    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(c.x, c.y, r * 2.2 * pulse, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    var R = r * 2.8 * pulse, rg = ctx.createRadialGradient(ic.x, ic.y, 0, ic.x, ic.y, R), a = vis * (.55 + .35 * Math.min(1, ex.wide * 2));
+    rg.addColorStop(0, "rgba(255,40,60," + a + ")"); rg.addColorStop(.35, "rgba(255,0,30," + a * .4 + ")"); rg.addColorStop(1, "rgba(255,0,30,0)");
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(ic.x, ic.y, R, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   });
 }
 function fangs(ctx, lm, w, h) {
-  var g = geo(lm, w, h), f = g.fw, L = P(lm, 61, w, h), R = P(lm, 291, w, h), top = P(lm, 13, w, h);
-  [.3, .7].forEach(function (k) {
-    var base = { x: L.x + (R.x - L.x) * k, y: top.y + (L.y + R.y - 2 * top.y) * k * (1 - k) * .4 };
-    at(ctx, base, g.ang, function () {
-      var bw = f * .036, len = f * .085;
-      ctx.beginPath(); ctx.moveTo(-bw / 2, -f * .004); ctx.quadraticCurveTo(-bw * .35, len * .6, 0, len); ctx.quadraticCurveTo(bw * .35, len * .6, bw / 2, -f * .004); ctx.closePath();
-      var gr = ctx.createLinearGradient(0, 0, 0, len); gr.addColorStop(0, "#f4f1ea"); gr.addColorStop(1, "#ffffff");
-      ctx.fillStyle = gr; ctx.fill(); ctx.lineWidth = Math.max(1, f * .005); ctx.strokeStyle = "rgba(90,80,70,.6)"; ctx.stroke();
-    });
+  var ex = lm.ex, fr = lm.fr, f = fr.f, up = pts(lm, UP_IN, w, h), D = fr.D;
+  var ux = up[10].x - up[0].x, uy = up[10].y - up[0].y, ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+  var len = f * (.05 + .06 * ex.mouth), bw = f * .028, deep = f * .6;
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(up[0].x - ux * bw, up[0].y - uy * bw);
+  up.forEach(function (p) { ctx.lineTo(p.x, p.y); });
+  ctx.lineTo(up[10].x + ux * bw, up[10].y + uy * bw);
+  ctx.lineTo(up[10].x + D[0] * deep, up[10].y + D[1] * deep); ctx.lineTo(up[0].x + D[0] * deep, up[0].y + D[1] * deep); ctx.closePath(); ctx.clip();
+  [along(up, 5, 0, .64), along(up, 5, 10, .64)].forEach(function (b, s) {
+    var lean = (s ? -1 : 1) * bw * .12;
+    ctx.save(); ctx.transform(ux, uy, D[0], D[1], b.x, b.y);
+    ctx.beginPath(); ctx.moveTo(-bw / 2, -bw * .5);
+    ctx.quadraticCurveTo(-bw * .45, len * .55, lean, len);
+    ctx.quadraticCurveTo(bw * .42, len * .5, bw / 2, -bw * .5); ctx.closePath();
+    var gr = ctx.createLinearGradient(-bw / 2, 0, bw / 2, 0); gr.addColorStop(0, "#e9e3d6"); gr.addColorStop(.45, "#ffffff"); gr.addColorStop(1, "#d8d1c2");
+    ctx.fillStyle = gr; ctx.fill(); ctx.lineWidth = Math.max(1, f * .004); ctx.strokeStyle = "rgba(80,70,60,.55)"; ctx.stroke();
+    ctx.restore();
   });
+  ctx.restore();
 }
-function roseAt(ctx, x, y, r) {
+
+/* --- goth: eyeshadow between lid and brow, smudged lower lash line, winged liner that rides the lid, dark lips --- */
+function gothMakeup(ctx, lm, w, h, lipColor) {
+  var fr = lm.fr, f = fr.f, dn = fr.dn;
+  EYES.forEach(function (E) {
+    var lid = pts(lm, E.lid, w, h), low = pts(lm, E.low, w, h), brow = pts(lm, E.brow, w, h);
+    var inner = lid[0], outer = lid[8], dx = outer.x - inner.x, dy = outer.y - inner.y, dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+    var wing = { x: outer.x + dx * f * .075 - dn.x * f * .045, y: outer.y + dy * f * .075 - dn.y * f * .045 };
+    function upper(k) {
+      return lid.map(function (p, i) { var b = along(brow, 0, 4, i / 8); return mid(p, b, k); });
+    }
+    ctx.save(); ctx.globalCompositeOperation = "multiply";
+    [[.6, "rgba(70,30,95,.75)", .04], [.3, "rgba(35,10,50,.85)", .025]].forEach(function (L) {
+      var top = upper(L[0]);
+      feather(ctx, f * L[2], L[1], function () {
+        ctx.moveTo(lid[0].x, lid[0].y); lid.forEach(function (p) { ctx.lineTo(p.x, p.y); }); ctx.lineTo(wing.x, wing.y);
+        for (var i = top.length - 1; i >= 0; i--) ctx.lineTo(top[i].x, top[i].y);
+        ctx.closePath();
+      });
+    });
+    feather(ctx, f * .012, "rgba(30,10,45,.65)", function () {
+      ctx.moveTo(low[0].x, low[0].y); low.forEach(function (p) { ctx.lineTo(p.x, p.y); });
+      for (var i = low.length - 1; i >= 0; i--) { var k = Math.sin(i / 8 * Math.PI) * .6 + .4; ctx.lineTo(low[i].x + dn.x * f * .014 * k, low[i].y + dn.y * f * .014 * k); }
+      ctx.closePath();
+    });
+    ctx.restore();
+    ctx.beginPath(); ctx.moveTo(lid[0].x, lid[0].y);
+    lid.forEach(function (p) { ctx.lineTo(p.x, p.y); }); ctx.lineTo(wing.x, wing.y);
+    for (var i = 8; i >= 0; i--) { var th = f * (.002 + .011 * Math.pow(i / 8, 1.3)); ctx.lineTo(lid[i].x - dn.x * th, lid[i].y - dn.y * th); }
+    ctx.closePath(); ctx.fillStyle = "#0b0710"; ctx.fill();
+  });
+  ctx.save(); lipsRing(ctx, lm, w, h); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = lipColor; ctx.fill("evenodd"); ctx.restore();
+  var gl = mid(P(lm, 17, w, h), P(lm, 14, w, h));
+  ctx.save(); ctx.globalCompositeOperation = "screen"; plane(ctx, lm, gl, function () {
+    ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.beginPath(); ctx.ellipse(0, -f * .004, f * .045, f * .01, 0, 0, Math.PI * 2); ctx.fill();
+  }); ctx.restore();
+}
+function roseAt(ctx, x, y, r, dark) {
   var gr = ctx.createRadialGradient(x - r * .3, y - r * .3, r * .1, x, y, r);
-  gr.addColorStop(0, "#e2264d"); gr.addColorStop(.6, "#9e0f2f"); gr.addColorStop(1, "#4a0414");
+  gr.addColorStop(0, dark ? "#8a1630" : "#e2264d"); gr.addColorStop(.6, dark ? "#5e0a1f" : "#9e0f2f"); gr.addColorStop(1, "#2e020c");
   ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = "rgba(40,0,10,.75)"; ctx.lineWidth = Math.max(1, r * .1);
   ctx.beginPath();
   for (var a = 0; a < Math.PI * 5; a += .25) { var rr = r * .85 * (1 - a / (Math.PI * 5.4)); ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
   ctx.stroke();
 }
+/* a real 3D ring of roses around the head: the back half sits behind, the front dips onto the forehead */
 function roseCrown(ctx, lm, w, h) {
-  var g = geo(lm, w, h), f = g.fw;
-  at(ctx, g.top, g.ang, function () {
-    var cy = -f * .06, rx = f * .56, ry = f * .2, n = 7;
-    ctx.strokeStyle = "#140c0c"; ctx.lineWidth = Math.max(2, f * .014); ctx.lineCap = "round";
-    ctx.beginPath(); for (var a = Math.PI * 1.02; a <= Math.PI * 1.98; a += .04) ctx.lineTo(Math.cos(a) * rx, cy + Math.sin(a) * ry); ctx.stroke();
-    ctx.fillStyle = "#140c0c";
-    for (var j = 0; j < 14; j++) {
-      var a2 = Math.PI * (1.05 + j * .9 / 13), x = Math.cos(a2) * rx, y = cy + Math.sin(a2) * ry, s = j % 2 ? 1 : -1;
-      ctx.beginPath(); ctx.moveTo(x - f * .01, y); ctx.lineTo(x, y + s * f * .035); ctx.lineTo(x + f * .01, y); ctx.closePath(); ctx.fill();
-    }
-    for (var i = 0; i < n; i++) {
-      var a3 = Math.PI * (1.08 + i * .84 / (n - 1)), x3 = Math.cos(a3) * rx, y3 = cy + Math.sin(a3) * ry;
-      ctx.fillStyle = "#1f3a24";
-      [-1, 1].forEach(function (s) { ctx.beginPath(); ctx.ellipse(x3 + s * f * .055, y3 + f * .02, f * .04, f * .016, s * .5, 0, Math.PI * 2); ctx.fill(); });
-      roseAt(ctx, x3, y3, f * (i % 3 === 1 ? .075 : .06));
-    }
+  var fr = lm.fr, f = fr.f, top = P(lm, 10, w, h);
+  var C = at3(lm, top, 0, -f * .2, -f * .36), rad = f * .58, tilt = .3, ct = Math.cos(tilt), stl = Math.sin(tilt);
+  function ring(th) { var c = Math.cos(th) * rad, s = Math.sin(th) * rad; return at3(lm, C, c, s * stl, s * ct); }
+  var n = 12, items = [];
+  for (var i = 0; i < n; i++) { var th = i / n * Math.PI * 2 + .13, p = ring(th); items.push({ p: p, th: th, dep: Math.sin(th) }); }
+  function vine(from, to) {
+    ctx.beginPath(); for (var a = from; a <= to + 1e-6; a += .06) { var q = ring(a); a === from ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y); } ctx.stroke();
+  }
+  ctx.save(); ctx.lineCap = "round"; ctx.lineWidth = Math.max(2, f * .012);
+  ctx.strokeStyle = "#0d0808"; vine(Math.PI, Math.PI * 2);
+  items.filter(function (it) { return it.dep < 0; }).sort(function (a, b) { return a.dep - b.dep; }).forEach(function (it) { roseAt(ctx, it.p.x, it.p.y, f * .05, true); });
+  ctx.strokeStyle = "#140c0c"; vine(0, Math.PI);
+  ctx.fillStyle = "#1f3a24";
+  items.filter(function (it) { return it.dep >= 0; }).sort(function (a, b) { return a.dep - b.dep; }).forEach(function (it, j) {
+    var r = f * (j % 3 === 1 ? .072 : .06) * (1 + .15 * it.dep), a = ring(it.th - .12), b = ring(it.th + .12);
+    [a, b].forEach(function (q) { ctx.beginPath(); ctx.ellipse(q.x, q.y + r * .3, r * .62, r * .26, Math.atan2(b.y - a.y, b.x - a.x), 0, Math.PI * 2); ctx.fill(); });
+    roseAt(ctx, it.p.x, it.p.y, r);
   });
+  ctx.restore();
 }
 function bat(ctx, x, y, s, flap) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
@@ -1632,37 +1830,61 @@ function bat(ctx, x, y, s, flap) {
   ctx.beginPath(); ctx.moveTo(-4, -6); ctx.lineTo(-3, -12); ctx.lineTo(-1, -7); ctx.lineTo(1, -7); ctx.lineTo(3, -12); ctx.lineTo(4, -6); ctx.fill();
   ctx.restore();
 }
+/* bats orbit the head in 3D: the ones behind disappear behind her head, and they go wild when she screams */
+var batC = document.createElement("canvas");
+function behindHead(ctx, lm, w, h, draw) {
+  /* draws on a layer, then cuts out her head so the drawing looks like it is behind it */
+  var m = ctx.getTransform(), W = ctx.canvas.width, H = ctx.canvas.height, f = lm.fr.f;
+  if (batC.width !== W || batC.height !== H) { batC.width = W; batC.height = H; }
+  var bc = batC.getContext("2d"); bc.setTransform(1, 0, 0, 1, 0, 0); bc.globalCompositeOperation = "source-over"; bc.clearRect(0, 0, W, H);
+  bc.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+  draw(bc);
+  bc.globalCompositeOperation = "destination-out"; bc.fillStyle = "#000";
+  bc.beginPath(); loopPath(bc, pts(lm, OVAL, w, h), 1.03); bc.fill();
+  plane(bc, lm, P(lm, 10, w, h), function () { bc.beginPath(); bc.ellipse(0, -f * .08, f * .56, f * .44, 0, 0, Math.PI * 2); bc.fill(); });
+  bc.globalCompositeOperation = "source-over";
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(batC, 0, 0); ctx.restore();
+}
 function batsAround(ctx, lm, w, h, t) {
-  var g = geo(lm, w, h), f = g.fw, c = mid(g.eA, g.eB);
+  var fr = lm.fr, f = fr.f, st = lm.st, g = geo(lm, w, h);
+  st.batT = st.batT || t; st.batP = (st.batP || 0) + Math.min(100, t - st.batT) * .0011 * (1 + 2.5 * lm.ex.mouth); st.batT = t;
+  var C = at3(lm, mid(g.eA, g.eB), 0, -f * .3, -f * .45), front = [], back = [];
   for (var i = 0; i < 6; i++) {
-    var a = t * .0011 + i * Math.PI / 3, depth = .75 + .25 * Math.sin(a);
-    var x = c.x + Math.cos(a) * f * .95, y = c.y - f * .35 + Math.sin(a) * f * .5 + Math.sin(t * .003 + i) * f * .05;
-    bat(ctx, x, y, f * .0042 * depth, .55 + .45 * Math.abs(Math.sin(t * .02 + i)));
+    var a = st.batP + i * Math.PI / 3, p = at3(lm, C, Math.cos(a) * f * .95, Math.sin(a * 2 + i) * f * .09, Math.sin(a) * f * .8);
+    var b = { x: p.x, y: p.y, s: f * .0052 * (1 + .28 * Math.sin(a)), flap: .55 + .45 * Math.abs(Math.sin(t * .02 + i)) };
+    (Math.sin(a) >= 0 ? front : back).push(b);
   }
+  if (back.length) behindHead(ctx, lm, w, h, function (bc) { bc.globalAlpha = .9; back.forEach(function (b) { bat(bc, b.x, b.y, b.s, b.flap); }); bc.globalAlpha = 1; });
+  front.forEach(function (b) { bat(ctx, b.x, b.y, b.s, b.flap); });
 }
 function cape(ctx, lm, w, h) {
-  var g = geo(lm, w, h), f = g.fw, chin = P(lm, 152, w, h);
-  at(ctx, chin, g.ang, function () {
-    [-1, 1].forEach(function (s) {
-      function shape(k) {
-        ctx.beginPath(); ctx.moveTo(s * f * .18 * k, f * .1);
-        ctx.lineTo(s * f * .4, -f * .02); ctx.lineTo(s * f * (.98 - .08 * (1 - k)), -f * (.62 - .1 * (1 - k)));
-        ctx.lineTo(s * f * (.88 - .05 * (1 - k)), f * .05); ctx.lineTo(s * f * .5, f * .42); ctx.lineTo(s * f * .2, f * .36); ctx.closePath();
-      }
-      shape(1); ctx.fillStyle = "#0a0708"; ctx.fill();
-      shape(.8); ctx.fillStyle = "#7d0a1c"; ctx.globalAlpha = .9; ctx.fill(); ctx.globalAlpha = 1;
-      ctx.strokeStyle = "#0a0708"; ctx.lineWidth = Math.max(2, f * .012); shape(1); ctx.stroke();
+  /* a tall vampire collar that stands up behind the head */
+  var f = lm.fr.f, chin = P(lm, 152, w, h);
+  behindHead(ctx, lm, w, h, function (c) {
+    plane(c, lm, chin, function () {
+      [-1, 1].forEach(function (s) {
+        function shape(k) {
+          c.beginPath(); c.moveTo(s * f * .1, f * .16);
+          c.lineTo(s * f * .62, f * .34); c.lineTo(s * f * (.86 - .06 * (1 - k)), -f * (.78 - .1 * (1 - k)));
+          c.lineTo(s * f * .58, -f * .62); c.lineTo(s * f * .4, -f * .12); c.lineTo(s * f * .18, f * .04); c.closePath();
+        }
+        shape(1); c.fillStyle = "#0a0708"; c.fill();
+        shape(.82); c.fillStyle = "#7d0a1c"; c.fill();
+        c.strokeStyle = "#0a0708"; c.lineWidth = Math.max(2, f * .012); c.lineJoin = "round"; shape(1); c.stroke();
+      });
+      c.fillStyle = "#0a0708"; c.beginPath(); c.moveTo(-f * .18, f * .04); c.lineTo(0, f * .3); c.lineTo(f * .18, f * .04); c.lineTo(f * .1, f * .16); c.lineTo(0, f * .2); c.lineTo(-f * .1, f * .16); c.closePath(); c.fill();
     });
   });
 }
 
 function drawFilter(ctx, lm, w, h, id, t) {
   t = t || 0;
+  if (!lm.fr) analyze(lm, null, w, h);
   var g = geo(lm, w, h), f = g.fw, a = g.ang, m = mid(g.eA, g.eB);
   ctx.lineJoin = "round"; ctx.lineCap = "round";
   if (id === "y2k") {
     var spots = [[-.62, -.32, .075], [.62, -.5, .055], [.58, .28, .065], [-.52, .5, .045], [.06, -.98, .06], [-.3, -.82, .038], [.74, -.06, .035], [-.74, .06, .03]];
-    at(ctx, m, a, function () {
+    plane(ctx, lm, m, function () {
       ctx.shadowColor = "rgba(190,210,255,.95)"; ctx.shadowBlur = f * .05; ctx.fillStyle = "#ffffff";
       spots.forEach(function (p, i) {
         var k = .55 + .45 * Math.abs(Math.sin(t * .003 + i * 1.7));
@@ -1673,7 +1895,7 @@ function drawFilter(ctx, lm, w, h, id, t) {
     });
   } else if (id === "butterfly") {
     var bf = [[-.4, .02, .135, -.45], [.33, -.12, .105, .4], [.52, .1, .075, .7]];
-    at(ctx, g.top, a, function () {
+    plane(ctx, lm, g.top, function () {
       bf.forEach(function (b, i) {
         var flap = .35 + .65 * Math.abs(Math.sin(t * .007 + i * 2.1)), s = b[2] * f;
         ctx.save(); ctx.translate(b[0] * f, b[1] * f); ctx.rotate(b[3]);
@@ -1694,7 +1916,7 @@ function drawFilter(ctx, lm, w, h, id, t) {
     });
   } else if (id === "doodle") {
     var wob = function (k) { return Math.sin(t * .012 + k) * f * .004; };
-    at(ctx, g.top, a, function () {
+    plane(ctx, lm, g.top, function () {
       ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(2.5, f * .016);
       ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = f * .02;
       var W = f * .5, H = f * .18, y0 = -f * .1;
@@ -1705,20 +1927,21 @@ function drawFilter(ctx, lm, w, h, id, t) {
       star4(ctx, f * .52 + wob(5), -f * .12 + wob(6), f * .045); ctx.stroke();
     });
     [g.cheekA, g.cheekB].forEach(function (c, i) {
-      at(ctx, c, a, function () {
+      plane(ctx, lm, c, function () {
         ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(2, f * .012); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = f * .02;
         ctx.translate((i ? 1 : -1) * f * .02, f * .02); heart(ctx, f * .09); ctx.stroke();
       });
     });
-    at(ctx, m, a, function () {
+    plane(ctx, lm, m, function () {
       ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(2, f * .012); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = f * .02;
       [-1, 1].forEach(function (s) { [[.62, -.3, .72, -.42], [.68, -.18, .82, -.22], [.6, -.42, .64, -.56]].forEach(function (l) {
         ctx.beginPath(); ctx.moveTo(s * l[0] * f, l[1] * f); ctx.lineTo(s * l[2] * f, l[3] * f); ctx.stroke();
       }); });
     });
   } else if (id === "shades") {
-    var d = g.eyeD;
-    at(ctx, m, a, function () {
+    var d = g.eyeD / (lm.fr.u ? Math.max(.3, Math.hypot(lm.fr.R[0], lm.fr.R[1])) : 1);
+    plane(ctx, lm, m, function () {
+      ctx.translate(0, d * .22 * Math.min(1, lm.ex.browUp * 1.4));
       ctx.lineWidth = Math.max(2, d * .035); ctx.strokeStyle = "#d4a64a";
       ctx.beginPath(); ctx.moveTo(-d * .16, -d * .06); ctx.quadraticCurveTo(0, -d * .16, d * .16, -d * .06); ctx.stroke();
       [-1, 1].forEach(function (s) {
@@ -1734,19 +1957,19 @@ function drawFilter(ctx, lm, w, h, id, t) {
     gothMakeup(ctx, lm, w, h, "rgba(55,10,45,.85)");
   } else if (id === "rose") {
     roseCrown(ctx, lm, w, h);
-    ctx.save(); lipsPath(ctx, lm, w, h); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "rgba(110,8,30,.7)"; ctx.fill(); ctx.restore();
+    ctx.save(); lipsRing(ctx, lm, w, h); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "rgba(110,8,30,.7)"; ctx.fill("evenodd"); ctx.restore();
   } else if (id === "bats") {
     batsAround(ctx, lm, w, h, t);
   } else if (id === "vampire" || id === "count") {
     if (id === "count") cape(ctx, lm, w, h);
-    ctx.save(); lipsPath(ctx, lm, w, h); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "rgba(80,0,25,.5)"; ctx.fill(); ctx.restore();
-    redEyes(ctx, lm, w, h, t); fangs(ctx, lm, w, h);
+    ctx.save(); lipsRing(ctx, lm, w, h); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "rgba(80,0,25,.5)"; ctx.fill("evenodd"); ctx.restore();
+    fangs(ctx, lm, w, h); vampEyes(ctx, lm, w, h, t);
   } else if (HERO[id]) {
     heroHair(ctx, lm, w, h, t, HERO[id]);
   } else if (id === "anime") {
     animeEyes(ctx, lm, w, h, t);
   } else if (id === "sunkissed") {
-    at(ctx, g.nose, a, function () {
+    plane(ctx, lm, g.nose, function () {
       FRECKLES.forEach(function (q) {
         ctx.beginPath(); ctx.arc(q[0] * f, q[1] * f, q[2] * f, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(122,70,42," + q[3] + ")"; ctx.fill();
@@ -1798,16 +2021,19 @@ function camLoop() {
   var v = camVideo, w = v.videoWidth, h = v.videoHeight;
   if (w && h) {
     if (camCanvas.width !== w || camCanvas.height !== h) { camCanvas.width = w; camCanvas.height = h; }
-    var fl = filterById(filterId), mirror = camFacing === "user";
+    var fl = filterById(filterId), mirror = camFacing === "user", src = v;
+    if (fl.face && faceReady) {
+      if (inFlight && performance.now() - inFlightAt > 1500) inFlight = false;
+      if (!inFlight && v.currentTime !== lastVT) { lastVT = v.currentTime; sendFrame(v, w, h); }
+      if (trk.sync && trk.shown && trk.shown.width === w && trk.shown.height === h) src = trk.shown;
+    }
     camCtx.save();
     if (mirror) { camCtx.translate(w, 0); camCtx.scale(-1, 1); }
-    camCtx.drawImage(v, 0, 0, w, h);
+    camCtx.drawImage(src, 0, 0, w, h);
     camCtx.restore();
     if (fl.warp && lastFaces.length) warp(camCtx, w, h, lensesFor(fl.id, lastFaces, w, h, mirror));
     if (fl.id !== "none") applyGrade(camCtx, w, h, fl.id);
     if (fl.face) {
-      if (inFlight && performance.now() - inFlightAt > 1500) inFlight = false;
-      if (faceReady && !inFlight && v.currentTime !== lastVT) { lastVT = v.currentTime; sendFrame(v, w, h); }
       var now = performance.now();
       if (fl.colour) faceColor(camCtx, lastFaces, w, h, mirror, fl.id, now);
       camCtx.save();
@@ -1833,13 +2059,13 @@ function openCam() {
   });
 }
 function stopCam() {
-  camOn = false; cancelAnimationFrame(camRAF);
+  camOn = false; cancelAnimationFrame(camRAF); trk.shown = null; trk.states = []; lastFaces = [];
   if (camStream) { camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; }
   $("cam").classList.remove("open", "review"); camStatus("");
 }
 $("camClose").addEventListener("click", stopCam);
 $("flipBtn").addEventListener("click", function () {
-  camFacing = camFacing === "user" ? "environment" : "user"; lastFaces = [];
+  camFacing = camFacing === "user" ? "environment" : "user"; lastFaces = []; trk.shown = null; trk.states = [];
   startStream().catch(function () { camStatus("Couldn't switch cameras."); });
 });
 $("shutter").addEventListener("click", function () {
@@ -1957,7 +2183,7 @@ setRich($("title"), "Answer to your {APP} ask...");
 document.title = plain("Answer to Your {APP} Ask");
 build();
 setInterval(tickClock, 1000);
-window.__drawFilter = drawFilter; window.__applyGrade = applyGrade; window.__faceColor = faceColor; window.__warp = function (c, faces, w, h, id) { warp(c, w, h, lensesFor(id, faces, w, h, false)); };
+window.__drawFilter = drawFilter; window.__applyGrade = applyGrade; window.__faceColor = faceColor; window.__analyze = analyze; window.__trk = trk; window.__warp = function (c, faces, w, h, id) { warp(c, w, h, lensesFor(id, faces, w, h, false)); };
 </script>
 </body>
 </html>
