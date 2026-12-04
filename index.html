@@ -146,6 +146,20 @@ ol.steps li::before { content: counter(s); background: var(--accent); color: #ff
 .cats::-webkit-scrollbar { display: none; }
 .cats button { flex: none; border: 0; border-radius: 99px; padding: 6px 13px; font-weight: 700; font-size: .85rem; cursor: pointer; background: rgba(255,255,255,.2); color: #fff; }
 .cats button[aria-pressed="true"] { background: #fff; color: #111; }
+.cats .mixbtn { display: inline-flex; align-items: center; gap: 5px; background: transparent; box-shadow: inset 0 0 0 2px rgba(255,255,255,.7); }
+.cats .mixbtn svg { width: 15px; height: 15px; }
+.cats .mixbtn[aria-pressed="true"] { background: #ffd23f; color: #111; box-shadow: none; }
+.mixbar { display: none; gap: 8px; padding: 12px 16px 0; overflow-x: auto; scrollbar-width: none; }
+.mixbar::-webkit-scrollbar { display: none; }
+.cam.mixing .mixbar { display: flex; }
+.cam.review .mixbar { display: none; }
+.mixbar .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 99px; padding: 5px 10px 5px 5px; background: rgba(0,0,0,.5); color: #fff; font-weight: 700; font-size: .82rem; cursor: pointer; }
+.mixbar .chip b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #ffd23f; color: #111; font-size: .75rem; }
+.mixbar .chip .x { opacity: .75; font-size: 1rem; line-height: 1; }
+.mixbar .mixhint { font-size: .82rem; font-weight: 600; background: rgba(0,0,0,.45); padding: 5px 12px; border-radius: 99px; }
+.strip .dot { position: relative; }
+.strip .num { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; border-radius: 50%; background: #ffd23f; color: #111; font-size: .72rem; font-weight: 800; display: grid; place-items: center; text-shadow: none; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.strip .num:empty { display: none; }
 .cam.review .cats { display: none; }
 .strip { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 14px 16px 12px; scrollbar-width: none; }
 .strip::-webkit-scrollbar { display: none; }
@@ -251,6 +265,7 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
   </div>
   <div class="status" id="camStatus" aria-live="polite"></div>
   <div class="bottom">
+    <div class="mixbar" id="mixbar" aria-live="polite"></div>
     <div class="cats" id="cats" role="group" aria-label="Filter groups"></div>
     <div class="strip" id="strip" role="group" aria-label="Filters"></div>
     <button class="shutter" id="shutter" type="button" aria-label="Take photo"></button>
@@ -268,7 +283,7 @@ var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
 /* Version stamp. Each new version hides today's fine print and reply again, so changes show right away. */
-var BUILD = "20261204211257";
+var BUILD = "20261204233241";
 /* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
 var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 /* Face filter engine (runs on the phone; nothing is uploaded). */
@@ -1040,7 +1055,7 @@ var FILTERS = [
 var curCat = "looks";
 function filterById(id) { for (var i = 0; i < FILTERS.length; i++) if (FILTERS[i].id === id) return FILTERS[i]; return FILTERS[0]; }
 var camStream = null, camFacing = "user", camOn = false, camRAF = 0;
-var filterId = "film", lastFaces = [], lastVT = -1, shotBlob = null;
+var filterId = "film", stack = ["film"], mixOn = false, lastFaces = [], lastVT = -1, shotBlob = null;  /* stack: the filters in use, in the order picked (up to 3) */
 var camVideo = $("camVideo"), camCanvas = $("camCanvas"), camCtx = camCanvas.getContext("2d");
 
 /* Face tracking runs in a background worker so the page never freezes. It returns the full 478-point face mesh
@@ -1106,10 +1121,10 @@ function startFaceWorker() {
   faceWorker.onmessage = function (e) {
     var d = e.data;
     if (d.type === "ready") { faceReady = true; if (camOn) camStatus(""); }
-    else if (d.type === "error") { faceFailed = true; if (camOn && filterById(filterId).face) camStatus("Face effects couldn't load. The photo looks still work."); }
+    else if (d.type === "error") { faceFailed = true; if (camOn && anyFace()) camStatus("Face effects couldn't load. The photo looks still work."); }
     else if (d.type === "faces") onFaces(d);
   };
-  faceWorker.onerror = function () { faceFailed = true; inFlight = false; if (camOn && filterById(filterId).face) camStatus("Face effects couldn't load. The photo looks still work."); };
+  faceWorker.onerror = function () { faceFailed = true; inFlight = false; if (camOn && anyFace()) camStatus("Face effects couldn't load. The photo looks still work."); };
   faceWorker.postMessage({ type: "init", base: MP_BASE, model: MP_MODEL });
 }
 function onFaces(d) {
@@ -1122,7 +1137,7 @@ function onFaces(d) {
   var hc = heldC[d.slot];
   lastFaces = trackFaces(d.faces, d.shapes, dt, hc.width, hc.height);
   trk.shown = hc; trk.slot = 1 - d.slot;
-  if (camOn && filterById(filterId).face && camVideo.currentTime !== lastVT) { lastVT = camVideo.currentTime; sendFrame(camVideo, camVideo.videoWidth, camVideo.videoHeight); }
+  if (camOn && anyFace() && camVideo.currentTime !== lastVT) { lastVT = camVideo.currentTime; sendFrame(camVideo, camVideo.videoWidth, camVideo.videoHeight); }
 }
 function sendFrame(v, w, h) {
   if (!w || !h) return;
@@ -2386,35 +2401,89 @@ function drawFilter(ctx, lm, w, h, id, t) {
 function camStatus(t) { $("camStatus").textContent = t || ""; }
 function buildCats() {
   var row = $("cats"); row.textContent = "";
+  var mx = make("button", "mixbtn"); mx.type = "button"; mx.setAttribute("aria-pressed", String(mixOn)); mx.setAttribute("aria-label", "Mix filters");
+  mx.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>';
+  mx.appendChild(document.createTextNode("Mix"));
+  mx.addEventListener("click", function () { setMix(!mixOn); });
+  row.appendChild(mx);
   CATS.forEach(function (c) {
     var b = make("button", null, c[1]); b.type = "button"; b.setAttribute("aria-pressed", String(c[0] === curCat));
     b.addEventListener("click", function () {
       curCat = c[0];
-      Array.prototype.forEach.call(row.children, function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      Array.prototype.forEach.call(row.children, function (x) { if (x !== mx) x.setAttribute("aria-pressed", String(x === b)); });
       var first = FILTERS.filter(function (f) { return f.cat === curCat; })[0];
-      if (first) pickFilter(first);
-      buildStrip(); $("strip").scrollLeft = 0;
+      buildStrip();
+      if (first && !mixOn) pickFilter(first);
+      $("strip").scrollLeft = 0;
     });
     row.appendChild(b);
   });
 }
+function stackFilters() { return stack.map(filterById); }
+function anyFace() { return stack.some(function (id) { return filterById(id).face; }); }
+var hintTimer = 0;
+function camHint(t) { camStatus(t); clearTimeout(hintTimer); hintTimer = setTimeout(function () { if ($("camStatus").textContent === t) stackStatus(); }, 2200); }
+function stackStatus() {
+  var fls = stackFilters();
+  camStatus(fls.some(function (f) { return f.face; }) && !faceReady ? (faceFailed ? "Face effects couldn't load. The photo looks still work." : "Loading face effects...")
+    : fls.some(function (f) { return f.warp; }) && !warpInit() ? "This phone can't do face warps." : "");
+}
 function pickFilter(fl) {
-  filterId = fl.id; lastFaces = [];
-  camStatus(fl.face && !faceReady ? (faceFailed ? "Face effects couldn't load. The photo looks still work." : "Loading face effects...") : (fl.warp && !warpInit() ? "This phone can't do face warps." : ""));
+  /* one filter at a time (Mix off) */
+  filterId = fl.id; stack = fl.id === "none" ? [] : [fl.id];
+  if (!anyFace()) lastFaces = [];
+  stackStatus(); refreshPicks();
+}
+function toggleFilter(fl) {
+  /* Mix on: tap to add or take off, up to 3, from any group */
+  if (fl.id === "none") stack = [];
+  else if (stack.indexOf(fl.id) >= 0) stack.splice(stack.indexOf(fl.id), 1);
+  else if (stack.length >= 3) { camHint("Up to 3 filters. Tap one to take it off."); return; }
+  else stack.push(fl.id);
+  filterId = stack.length ? stack[stack.length - 1] : "none";
+  if (!anyFace()) lastFaces = [];
+  stackStatus(); refreshPicks();
+}
+function setMix(on) {
+  mixOn = on;
+  if (!on && stack.length > 1) stack = [stack[stack.length - 1]];
+  filterId = stack.length ? stack[stack.length - 1] : "none";
+  $("cam").classList.toggle("mixing", on);
+  if (on) camHint(stack.length ? "Mix: tap up to 3 filters" : "Mix: tap up to 3 filters to combine them");
+  else stackStatus();
+  buildCats(); refreshPicks();
+}
+function refreshPicks() {
+  Array.prototype.forEach.call($("strip").children, function (b) {
+    var id = b.dataset.id, at = stack.indexOf(id), on = id === "none" ? !stack.length : at >= 0;
+    b.setAttribute("aria-pressed", String(on));
+    var num = b.querySelector(".num"); num.textContent = mixOn && at >= 0 ? String(at + 1) : "";
+  });
+  var bar = $("mixbar"); bar.textContent = "";
+  if (!mixOn) return;
+  if (!stack.length) { bar.appendChild(make("span", "mixhint", "Tap up to 3 filters to combine them")); return; }
+  stack.forEach(function (id, i) {
+    var fl = filterById(id), chip = make("button", "chip"); chip.type = "button"; chip.setAttribute("aria-label", "Take off " + fl.label);
+    chip.appendChild(make("b", null, String(i + 1))); chip.appendChild(document.createTextNode(fl.label));
+    var x = make("span", "x", "\u00d7"); x.setAttribute("aria-hidden", "true"); chip.appendChild(x);
+    chip.addEventListener("click", function () { toggleFilter(fl); });
+    bar.appendChild(chip);
+  });
 }
 function buildStrip() {
   var strip = $("strip"); strip.textContent = "";
   FILTERS.filter(function (f) { return f.cat === "all" || f.cat === curCat; }).forEach(function (fl) {
-    var b = make("button"); b.type = "button"; b.setAttribute("aria-pressed", String(fl.id === filterId)); b.setAttribute("aria-label", fl.label + " filter");
+    var b = make("button"); b.type = "button"; b.dataset.id = fl.id; b.setAttribute("aria-label", fl.label + " filter");
     var dot = make("span", "dot"); dot.style.backgroundImage = fl.swatch; dot.setAttribute("aria-hidden", "true");
+    var num = make("span", "num"); num.setAttribute("aria-hidden", "true"); dot.appendChild(num);
     b.appendChild(dot); b.appendChild(make("span", null, fl.label));
     b.addEventListener("click", function () {
-      pickFilter(fl);
-      Array.prototype.forEach.call(strip.children, function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      if (mixOn) toggleFilter(fl); else pickFilter(fl);
       b.scrollIntoView({ inline: "center", block: "nearest", behavior: reduce ? "auto" : "smooth" });
     });
     strip.appendChild(b);
   });
+  refreshPicks();
 }
 function startStream() {
   if (camStream) camStream.getTracks().forEach(function (t) { t.stop(); });
@@ -2426,8 +2495,8 @@ function camLoop() {
   var v = camVideo, w = v.videoWidth, h = v.videoHeight;
   if (w && h) {
     if (camCanvas.width !== w || camCanvas.height !== h) { camCanvas.width = w; camCanvas.height = h; }
-    var fl = filterById(filterId), mirror = camFacing === "user", src = v;
-    if (fl.face && faceReady) {
+    var fls = stackFilters(), face = fls.some(function (f) { return f.face; }), mirror = camFacing === "user", src = v;
+    if (face && faceReady) {
       if (inFlight && performance.now() - inFlightAt > 1500) inFlight = false;
       if (!inFlight && v.currentTime !== lastVT) { lastVT = v.currentTime; sendFrame(v, w, h); }
       if (trk.sync && trk.shown && trk.shown.width === w && trk.shown.height === h) src = trk.shown;
@@ -2436,16 +2505,17 @@ function camLoop() {
     if (mirror) { camCtx.translate(w, 0); camCtx.scale(-1, 1); }
     camCtx.drawImage(src, 0, 0, w, h);
     camCtx.restore();
-    if (fl.warp && lastFaces.length) warp(camCtx, w, h, lensesFor(fl.id, lastFaces, w, h, mirror));
-    if (fl.id !== "none") applyGrade(camCtx, w, h, fl.id);
-    if (fl.face) {
-      var now = performance.now();
-      if (fl.colour) faceColor(camCtx, lastFaces, w, h, mirror, fl.id, now);
+    var now = performance.now();
+    fls.forEach(function (fl) { if (fl.warp && lastFaces.length) warp(camCtx, w, h, lensesFor(fl.id, lastFaces, w, h, mirror)); });
+    fls.forEach(function (fl) { if (fl.cat !== "looks") applyGrade(camCtx, w, h, fl.id); });
+    if (face) {
+      fls.forEach(function (fl) { if (fl.colour) faceColor(camCtx, lastFaces, w, h, mirror, fl.id, now); });
       camCtx.save();
       if (mirror) { camCtx.translate(w, 0); camCtx.scale(-1, 1); }
-      lastFaces.forEach(function (lm) { try { drawFilter(camCtx, lm, w, h, fl.id, now); } catch (e) {} });
+      fls.forEach(function (fl) { if (fl.face) lastFaces.forEach(function (lm) { try { drawFilter(camCtx, lm, w, h, fl.id, now); } catch (e) {} }); });
       camCtx.restore();
     }
+    fls.forEach(function (fl) { if (fl.cat === "looks") applyGrade(camCtx, w, h, fl.id); });
   }
   camRAF = requestAnimationFrame(camLoop);
 }
@@ -2456,8 +2526,7 @@ function openCam() {
   camStatus("Starting camera...");
   startFaceWorker();
   startStream().then(function () {
-    var fl = filterById(filterId);
-    camStatus(!fl.face || faceReady ? "" : faceFailed ? "Face effects couldn't load. The photo looks still work." : "Loading face effects...");
+    stackStatus();
     cancelAnimationFrame(camRAF); camLoop();
   }, function () {
     camStatus("Camera blocked. Allow camera access for this site, then try again.");
