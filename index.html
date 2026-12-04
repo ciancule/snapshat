@@ -268,7 +268,7 @@ var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
 /* Version stamp. Each new version hides today's fine print and reply again, so changes show right away. */
-var BUILD = "20261204184506";
+var BUILD = "20261204211257";
 /* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
 var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 /* Face filter engine (runs on the phone; nothing is uploaded). */
@@ -1261,7 +1261,7 @@ function glowFrom(ctx, x, y, r, color) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 }
 function applyGrade(ctx, w, h, id) {
-  if (id === "pencil") { sketch(ctx, w, h, false); return; }
+  if (id === "pencil") { pencil(ctx, w, h, performance.now()); return; }
   if (id === "sketch") { sketch(ctx, w, h, true); return; }
   if (id === "manga") { manga(ctx, w, h, performance.now()); return; }
   ctx.save();
@@ -1410,6 +1410,163 @@ var STARS = (function () {
 
 /* --- pencil and manga: whole-picture looks --- */
 var pA = document.createElement("canvas"), pB = document.createElement("canvas"), pC = document.createElement("canvas");
+/* --- Pencil: a real sketch made on the graphics chip. Two blur passes find the outlines (difference of Gaussians)
+   and the soft tones; the last pass draws wobbly graphite outlines, tapered hatching strokes that build into
+   cross-hatching in the darker areas, soft smudged shading, graphite grain and paper texture. --- */
+var pencilGL = null;
+function pencilInit() {
+  if (pencilGL !== null) return pencilGL;
+  try {
+    var c = document.createElement("canvas");
+    var gl = c.getContext("webgl", { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false }) || c.getContext("experimental-webgl");
+    if (!gl) { pencilGL = false; return false; }
+    var hp = gl.getShaderPrecisionFormat && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+    var prec = hp && hp.precision > 0 ? "highp" : "mediump";
+    var vs = "attribute vec2 p; varying vec2 uv; void main(){ uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }";
+    var blurH = [
+      "precision " + prec + " float;",
+      "varying vec2 uv; uniform sampler2D src; uniform vec2 px;",
+      "float L(vec2 q) { vec3 c = texture2D(src, q).rgb; return dot(c, vec3(0.299, 0.587, 0.114)); }",
+      "void main() {",
+      "  float a = 0.0, b = 0.0, c = 0.0, wa = 0.0, wb = 0.0, wc = 0.0;",
+      "  for (int i = -6; i <= 6; i++) {",
+      "    float x = float(i), l = L(uv + vec2(x * px.x, 0.0)), l2 = L(uv + vec2(2.0 * x * px.x, 0.0));",
+      "    float ka = exp(-x * x / 2.0), kb = exp(-x * x / 5.12), kc = exp(-x * x / 8.0);",
+      "    a += l * ka; wa += ka; b += l * kb; wb += kb; c += l2 * kc; wc += kc;",
+      "  }",
+      "  gl_FragColor = vec4(a / wa, b / wb, c / wc, L(uv));",
+      "}"
+    ].join("\n");
+    var blurV = [
+      "precision " + prec + " float;",
+      "varying vec2 uv; uniform sampler2D src; uniform vec2 px;",
+      "void main() {",
+      "  float a = 0.0, b = 0.0, c = 0.0, wa = 0.0, wb = 0.0, wc = 0.0; float d = texture2D(src, uv).a;",
+      "  for (int i = -6; i <= 6; i++) {",
+      "    float x = float(i); vec4 s = texture2D(src, uv + vec2(0.0, x * px.y)); float c2 = texture2D(src, uv + vec2(0.0, 2.0 * x * px.y)).b;",
+      "    float ka = exp(-x * x / 2.0), kb = exp(-x * x / 5.12), kc = exp(-x * x / 8.0);",
+      "    a += s.r * ka; wa += ka; b += s.g * kb; wb += kb; c += c2 * kc; wc += kc;",
+      "  }",
+      "  a /= wa; b /= wb; c /= wc;",
+      /* R: fine outline signal, G: bold outline signal (both stored with extra precision), B: soft tone, A: detail tone */
+      "  gl_FragColor = vec4(clamp(0.5 + 10.0 * (a - b), 0.0, 1.0), clamp(0.5 + 5.0 * (b - c), 0.0, 1.0), c, d);",
+      "}"
+    ].join("\n");
+    var fin = [
+      "precision " + prec + " float;",
+      "varying vec2 uv; uniform sampler2D bl; uniform vec2 res; uniform float seed; uniform float lift;",
+      "float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+      "float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
+      "  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }",
+      "float fbm(vec2 p) { return 0.5 * noise(p) + 0.3 * noise(p * 2.03 + 7.1) + 0.2 * noise(p * 4.01 + 3.7); }",
+      /* one set of hatching strokes: wavy parallel lines broken into tapered strokes of random length */
+      "float hatch(vec2 p, float ang, float gap, float sd) {",
+      "  ang += 0.4 * (noise(p * 0.0025 + sd * 3.1) - 0.5);",
+      "  vec2 dir = vec2(cos(ang), sin(ang)), n = vec2(-dir.y, dir.x);",
+      "  float along = dot(p, dir), across = dot(p, n) / gap + 0.35 * (noise(p * 0.012 + sd) - 0.5);",
+      "  float id = floor(across), f = fract(across), r = hash(vec2(id, sd));",
+      "  float len = 38.0 + 60.0 * r, s = (along + r * 300.0) / len, sid = floor(s), sf = fract(s);",
+      "  float r2 = hash(vec2(id * 1.37 + sid, sd + 9.1));",
+      "  float taper = smoothstep(0.0, 0.18, sf) * smoothstep(1.0, 0.7, sf) * step(0.14, r2);",
+      "  float w = 0.16 + 0.12 * r2 + 0.05 * sf;",
+      "  return (1.0 - smoothstep(w * 0.45, w, abs(f - 0.5))) * taper * (0.7 + 0.3 * r2);",
+      "}",
+      "float outline(vec2 q) {",
+      "  vec4 s = texture2D(bl, q); float fine = (0.5 - s.r) / 10.0, bold = (0.5 - s.g) / 5.0;",
+      "  return clamp(smoothstep(0.004, 0.03, fine) + 0.85 * smoothstep(0.012, 0.06, bold), 0.0, 1.0);",
+      "}",
+      "void main() {",
+      "  vec2 fc = uv * res, p = fc * (900.0 / res.y);",
+      "  vec2 px = 1.0 / res, wob = vec2(noise(p * 0.02 + seed), noise(p * 0.02 + seed + 17.0)) - 0.5;",
+      "  float lineA = outline(uv + wob * px * 2.4 * (res.y / 900.0));",
+      "  float lineB = outline(uv + (wob.yx + 0.3) * px * 2.6 * (res.y / 900.0));",
+      "  float line = max(lineA, 0.45 * lineB);",
+      "  vec4 s = texture2D(bl, uv);",
+      "  float T = mix(s.b, s.a, 0.55) * lift; T = clamp((T - 0.05) / 0.8, 0.0, 1.0); T = pow(T, 0.9);",
+      "  float h1 = hatch(p, 0.80, 6.5, 1.0) * smoothstep(0.74, 0.54, T);",
+      "  float h2 = hatch(p, -0.72, 6.8, 2.0) * smoothstep(0.54, 0.36, T);",
+      "  float h3 = hatch(p, 0.18, 5.6, 3.0) * smoothstep(0.38, 0.2, T);",
+      "  float h4 = hatch(p, 1.38, 5.0, 4.0) * smoothstep(0.22, 0.06, T);",
+      "  float grain = fbm(p * 0.85), tooth = fbm(p * 2.3 + 5.0);",
+      "  float hd = 1.0 - (1.0 - 0.55 * h1) * (1.0 - 0.65 * h2) * (1.0 - 0.72 * h3) * (1.0 - 0.78 * h4);",
+      "  hd *= 0.6 + 0.55 * grain;",
+      "  float smudge = pow(1.0 - T, 1.6) * 0.38 * (0.75 + 0.5 * noise(p * 0.035 + 2.0)) * (0.7 + 0.3 * tooth);",
+      "  float ld = line * (0.72 + 0.38 * tooth);",
+      "  float dark = 1.0 - (1.0 - clamp(ld, 0.0, 1.0) * 0.92) * (1.0 - clamp(hd, 0.0, 1.0)) * (1.0 - smudge);",
+      "  vec3 paper = vec3(0.965, 0.955, 0.925) * (0.965 + 0.035 * fbm(p * 0.22 + 11.0));",
+      "  paper -= 0.025 * smoothstep(0.55, 0.95, noise(vec2(p.x * 0.6, p.y * 0.03) + 31.0));",
+      "  vec2 vc = uv - 0.5; paper *= 1.0 - 0.18 * dot(vc, vc);",
+      "  gl_FragColor = vec4(mix(paper, vec3(0.16, 0.165, 0.185), clamp(dark, 0.0, 1.0)), 1.0);",
+      "}"
+    ].join("\n");
+    function sh(type, src) { var o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
+    function prog(fs) {
+      var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error("link");
+      return pr;
+    }
+    function texture() {
+      var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    }
+    var P = { h: prog(blurH), v: prog(blurV), f: prog(fin) };
+    var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    [P.h, P.v, P.f].forEach(function (pr) { var loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0); });
+    var src = texture(), tA = texture(), tB = texture(), fA = gl.createFramebuffer(), fB = gl.createFramebuffer();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    pencilGL = { c: c, gl: gl, P: P, src: src, tA: tA, tB: tB, fA: fA, fB: fB, w: 0, h: 0,
+      u: { hpx: gl.getUniformLocation(P.h, "px"), hsrc: gl.getUniformLocation(P.h, "src"), vpx: gl.getUniformLocation(P.v, "px"), vsrc: gl.getUniformLocation(P.v, "src"),
+           bl: gl.getUniformLocation(P.f, "bl"), res: gl.getUniformLocation(P.f, "res"), seed: gl.getUniformLocation(P.f, "seed"), lift: gl.getUniformLocation(P.f, "lift") },
+      meter: document.createElement("canvas"), lift: 1, at: 0 };
+    pencilGL.meter.width = 16; pencilGL.meter.height = 12;
+  } catch (e) { pencilGL = false; }
+  return pencilGL;
+}
+function pencil(ctx, w, h, t) {
+  var G = pencilInit();
+  if (!G) { sketch(ctx, w, h, false); return; }
+  var gl = G.gl, k = Math.min(1, 1280 / Math.max(w, h)), ow = Math.round(w * k), oh = Math.round(h * k);
+  var kw = Math.min(1, 720 / Math.max(w, h)), ww = Math.round(w * kw), wh = Math.round(h * kw);
+  if (G.c.width !== ow || G.c.height !== oh) { G.c.width = ow; G.c.height = oh; }
+  if (G.w !== ww || G.h !== wh) {
+    G.w = ww; G.h = wh;
+    [[G.tA, G.fA], [G.tB, G.fB]].forEach(function (q) {
+      gl.bindTexture(gl.TEXTURE_2D, q[0]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ww, wh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, q[1]); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, q[0], 0);
+    });
+  }
+  /* auto exposure: aim the picture's average brightness at a light pencil tone, so only real shadows get hatched */
+  if (!t || t - G.at > 400) {
+    G.at = t || 0;
+    try {
+      var mc = G.meter.getContext("2d", { willReadFrequently: true }); mc.drawImage(ctx.canvas, 0, 0, 16, 12);
+      var d = mc.getImageData(0, 0, 16, 12).data, sum = 0;
+      for (var i = 0; i < d.length; i += 4) sum += d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114;
+      var mean = sum / (d.length / 4) / 255, want = Math.min(1.7, Math.max(.85, .66 / Math.max(.05, mean)));
+      G.lift = t ? G.lift + (want - G.lift) * .5 : want;
+    } catch (e) {}
+  }
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, G.src);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ctx.canvas);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, G.fA); gl.viewport(0, 0, ww, wh);
+  gl.useProgram(G.P.h); gl.uniform1i(G.u.hsrc, 0); gl.uniform2f(G.u.hpx, 1 / ww, 1 / wh);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, G.fB);
+  gl.bindTexture(gl.TEXTURE_2D, G.tA);
+  gl.useProgram(G.P.v); gl.uniform1i(G.u.vsrc, 0); gl.uniform2f(G.u.vpx, 1 / ww, 1 / wh);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, ow, oh);
+  gl.bindTexture(gl.TEXTURE_2D, G.tB);
+  gl.useProgram(G.P.f); gl.uniform1i(G.u.bl, 0); gl.uniform2f(G.u.res, ow, oh);
+  gl.uniform1f(G.u.seed, Math.floor((t || 0) / 160) % 7 * 3.17); gl.uniform1f(G.u.lift, G.lift);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = "source-over"; ctx.drawImage(G.c, 0, 0, w, h); ctx.restore();
+}
+
 function sketch(ctx, w, h, colour) {
   var k = Math.min(1, 640 / w), sw = Math.round(w * k), sh = Math.round(h * k);
   if (pA.width !== sw || pA.height !== sh) {
