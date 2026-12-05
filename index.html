@@ -158,6 +158,11 @@ ol.steps li::before { content: counter(s); background: var(--accent); color: #ff
 .twinbar button { border: 0; border-radius: 99px; padding: 0 16px; font-weight: 700; background: #ffd23f; color: #111; cursor: pointer; }
 .twinbar .mic { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; font-size: 1rem; font-weight: 800; }
 .twinbar .mic[hidden] { display: none; }
+.twinbar .spk { width: 46px; height: 46px; padding: 0; display: grid; place-items: center; background: rgba(255,255,255,.88); color: #111; flex: none; }
+.twinbar .spk svg { width: 22px; height: 22px; }
+.twinbar .spk .off, .twinbar .spk[aria-pressed="false"] .on { display: none; }
+.twinbar .spk[aria-pressed="false"] .off { display: inline; }
+.twinbar .spk[aria-pressed="false"] { background: rgba(255,255,255,.55); }
 .twinbar .mic svg { width: 20px; height: 20px; }
 .twinbar .mic.on { background: #ff4d5e; color: #fff; animation: micpulse 1.1s ease-in-out infinite; }
 .twinbar .mic.wait { background: rgba(255,255,255,.85); }
@@ -275,7 +280,7 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
   </div>
   <div class="status" id="camStatus" aria-live="polite"></div>
   <div class="bottom">
-    <form class="twinbar" id="twinBar" hidden><button type="button" class="mic" id="twinMic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Tap to talk</span></button><input id="twinInput" type="text" maxlength="200" placeholder="Say something to your twin" aria-label="Message your twin" autocomplete="off" hidden><button type="submit" id="twinSendBtn" hidden>Send</button></form>
+    <form class="twinbar" id="twinBar" hidden><button type="button" class="spk" id="twinVoice" aria-label="Twin voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button><button type="button" class="mic" id="twinMic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Tap to talk</span></button><input id="twinInput" type="text" maxlength="200" placeholder="Say something to your twin" aria-label="Message your twin" autocomplete="off" hidden><button type="submit" id="twinSendBtn" hidden>Send</button></form>
     <div class="mixbar" id="mixbar" aria-live="polite"></div>
     <div class="cats" id="cats" role="group" aria-label="Filter groups"></div>
     <div class="strip" id="strip" role="group" aria-label="Filters"></div>
@@ -294,7 +299,7 @@ var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
 /* Version stamp. Each new version hides today's fine print and reply again, so changes show right away. */
-var BUILD = "20261205215404";
+var BUILD = "20261205220212";
 /* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
 var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 /* Face filter engine (runs on the phone; nothing is uploaded). */
@@ -2744,7 +2749,7 @@ function wordSmoke(ctx, lm, w, h, t) {
 var SPEECH = { rec: null, denied: false, fails: 0 };
 function speechWanted() { return camOn && stack.indexOf("wordsmoke") >= 0 && stack.indexOf("alterego") < 0 && !TW.listening; }
 function speechSync() {
-  if ((!camOn || stack.indexOf("alterego") < 0) && TTS.ok && TW.speaking) { try { speechSynthesis.cancel(); } catch (e) {} TW.speaking = false; store("dr-twin-talking", ""); SPEECH.hold = false; clearTimeout(TW.talkTimer); }
+  if ((!camOn || stack.indexOf("alterego") < 0) && TTS.ok && TW.speaking) { try { speechSynthesis.cancel(); } catch (e) {} TW.speaking = false; store("dr-twin-talking2", ""); SPEECH.hold = false; clearTimeout(TW.talkTimer); }
   if (!speechWanted()) { if (SPEECH.rec) { SPEECH.rec.onend = null; try { SPEECH.rec.abort(); } catch (e) {} SPEECH.rec = null; } updateTwinBar(); return; }
   updateTwinBar();
   if (SPEECH.rec || SPEECH.denied || SPEECH.needTap || SPEECH.hold || TW.speaking) return;
@@ -2799,12 +2804,13 @@ var TW = { mood: (function () { var m = load("dr-twin-mood"); return TWIN_MOODS[
   heard: "", lastChange: 0, final: false, fromIdx: 0, lastLen: 0, busy: false, said: "", reply: "", replyAt: 0, doneAt: 0,
   face: "neutral", card: null, drawnAt: -1, blinkAt: 0, noMic: false };
 /* the twin's voice: a phone voice, pitched per mood; the mic ignores what it hears while the twin talks */
-var TTS = { ok: typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined", unlocked: false, off: load("dr-twin-voice") === "off" };
+var TTS = { ok: typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined", unlocked: false, off: load("dr-twin-voice2") === "off" };
 (function () {
-  /* if the page froze while the twin was talking last time, the marker is still here: keep the voice off */
-  var mark = +load("dr-twin-talking") || 0;
-  if (mark && Date.now() - mark < 864e5) { TTS.off = true; store("dr-twin-voice", "off"); TTS.wasFrozen = true; }
-  store("dr-twin-talking", "");
+  /* if the page froze while the twin was talking last time, the marker is still here: start with the voice off */
+  var mark = +load("dr-twin-talking2") || 0;
+  if (mark && Date.now() - mark < 864e5) { TTS.off = true; store("dr-twin-voice2", "off"); TTS.wasFrozen = true; }
+  store("dr-twin-talking2", "");
+  addEventListener("pagehide", function () { store("dr-twin-talking2", ""); });
 })();
 var TWIN_VOICE = { sassy: [1.15, 1.06], future: [.92, .97], opposite: [1.25, 1.1] };
 function ttsVoice() {
@@ -2831,11 +2837,11 @@ function micResume() {
 function twinTalkDone() {
   if (!TW.speaking) return;
   TW.speaking = false; TW.speakEnd = performance.now(); clearTimeout(TW.talkTimer);
-  store("dr-twin-talking", "");
+  store("dr-twin-talking2", "");
   micResume(); updateTwinBar();
 }
 function twinSpeak(text) {
-  if (!TTS.ok || muted || TTS.off) return false;
+  if (!TTS.ok || TTS.off) return false;
   try {
     micPause();
     if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
@@ -2843,7 +2849,9 @@ function twinSpeak(text) {
     if (v) u.voice = v;
     u.lang = v ? v.lang : (navigator.language || "en-US"); u.pitch = p[0]; u.rate = p[1];
     u.onend = u.onerror = function () { if (TW.utter === u) twinTalkDone(); };
-    TW.utter = u; TW.speaking = true; store("dr-twin-talking", String(Date.now()));
+    u.onboundary = function (e) { if (TW.utter === u && typeof e.charIndex === "number") { TW.bChar = e.charIndex; TW.bAt = performance.now(); } };
+    TW.bAt = 0;
+    TW.utter = u; TW.speaking = true; store("dr-twin-talking2", String(Date.now()));
     clearTimeout(TW.talkTimer);
     TW.talkTimer = setTimeout(function () { if (TW.utter === u) { try { speechSynthesis.cancel(); } catch (e) {} twinTalkDone(); } }, Math.max(6000, text.length * 120));
     speechSynthesis.speak(u); updateTwinBar();
@@ -2852,7 +2860,7 @@ function twinSpeak(text) {
 }
 function twinSay(text, delay) {
   /* show a reply in the bubble (typed out) and say it out loud, in step */
-  var spoken = TTS.ok && !muted && !TTS.off, rate = (TWIN_VOICE[TW.mood] || [1, 1])[1];
+  var spoken = TTS.ok && !TTS.off, rate = (TWIN_VOICE[TW.mood] || [1, 1])[1];
   var words = text.split(/\s+/).length, ms = spoken ? Math.max(28, ((words * 360 + 250) / rate) / Math.max(1, text.length)) : 32;
   TW.reply = text; TW.msPerChar = ms; TW.replyAt = performance.now() + (delay || 0); TW.doneAt = TW.replyAt + text.length * ms + 300;
   if (spoken) { if (delay) setTimeout(function () { if (TW.reply === text) twinSpeak(text); }, delay); else twinSpeak(text); }
@@ -2933,6 +2941,7 @@ function setTwinMood(m) {
 function updateTwinBar() {
   var bar = $("twinBar"); if (!bar) return;
   var on = camOn && stack.indexOf("alterego") >= 0; bar.hidden = !on; if (!on) return;
+  var spk = $("twinVoice"); spk.hidden = !TTS.ok; spk.setAttribute("aria-pressed", String(!TTS.off)); spk.setAttribute("aria-label", TTS.off ? "Twin voice is off. Turn it on" : "Twin voice is on. Turn it off");
   var mic = $("twinMic"); mic.hidden = TW.noMic; $("twinInput").hidden = !TW.noMic; $("twinSendBtn").hidden = !TW.noMic;
   mic.className = "mic" + (TW.listening ? " on" : TW.busy ? " wait" : "");
   mic.lastChild.textContent = TW.listening ? "Listening... tap when done" : TW.busy ? "Thinking..." : TW.speaking ? "Tap to interrupt" : "Tap to talk";
@@ -2950,17 +2959,19 @@ function twinCapture(ctx, lm, w, h, t) {
   ov.forEach(function (p) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); });
   var fw = x1 - x0, fh = y1 - y0; if (fw < 20) return;
   var cw = fw * 1.75, chh = cw * 1.2, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - fh * .1, sx = cx - cw / 2, sy = cy - chh / 2;
-  var SW = 360, SH = 432, c = document.createElement("canvas"); c.width = SW; c.height = SH;
+  var SW = 300, SH = 360, c = document.createElement("canvas"); c.width = SW; c.height = SH;
   var x = c.getContext("2d"); x.fillStyle = "#f4f2ec"; x.fillRect(0, 0, SW, SH);
   x.drawImage(ctx.canvas, sx, sy, cw, chh, 0, 0, SW, SH);
   function S(i) { var d = toDevice(m, P(lm, i, w, h)); return { x: (d.x - sx) / cw * SW, y: (d.y - sy) / chh * SH }; }
-  TW.marks = { ml: S(61), mr: S(291), mt: S(13), mb: S(14), top: S(10),
+  var j1 = S(172), j2 = S(397);
+  TW.marks = { ml: S(61), mr: S(291), mt: S(13), mb: S(14), top: S(10), chin: S(152), jw: Math.abs(j2.x - j1.x) / 2,
     eyes: [EYE_A, EYE_B].map(function (E) { var p = E.map(S), a = 1e9, b = 1e9, c2 = -1e9, d = -1e9; p.forEach(function (q) { a = Math.min(a, q.x); b = Math.min(b, q.y); c2 = Math.max(c2, q.x); d = Math.max(d, q.y); }); return { x0: a, y0: b, x1: c2, y1: d }; }) };
+  TW.marks.e4 = TW.marks.eyes.map(function (e) { return { x: (e.x0 + e.x1) / 2, y: (e.y0 + e.y1) / 2, rx: Math.max(3, (e.x1 - e.x0) / 2 * 1.1), ry: Math.max(2, (e.y1 - e.y0) / 2 * 1.25) }; });
   try { pencil(x, SW, SH, t); } catch (e) { sketch(x, SW, SH, false); }
   TW.sprite = c; TW.work.width = SW; TW.work.height = SH; TW.capturedAt = t; TW.blinkAt = t + 2500;
-  if (!TW.reply) twinSay(TWIN_MOODS[TW.mood].hello, 900);
+  twinSay(TWIN_MOODS[TW.mood].hello, 900);
 }
-function twinFrame(t) {
+function twinFrame2D(t) {
   var s = TW.sprite, k = TW.marks, c = TW.work.getContext("2d"), SW = s.width, SH = s.height;
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, SW, SH);
   var talking = TW.speaking || (TW.replyAt && performance.now() >= TW.replyAt && performance.now() < TW.doneAt);
@@ -2984,6 +2995,8 @@ function twinFrame(t) {
       c.strokeStyle = "rgba(35,35,40,.85)"; c.lineWidth = 2; c.beginPath(); c.moveTo(e.x0, (e.y0 + e.y1) / 2); c.quadraticCurveTo((e.x0 + e.x1) / 2, e.y1 + eh * .2, e.x1, (e.y0 + e.y1) / 2); c.stroke();
     });
   }
+}
+function twinDoodles(c, k, SW, SH, t) {
   c.strokeStyle = "rgba(34,34,40,.85)"; c.fillStyle = "rgba(34,34,40,.85)"; c.lineWidth = 2.5; c.lineCap = "round"; c.lineJoin = "round";
   if (TW.mood === "sassy") {
     var tx = k.top.x, ty = k.top.y - SH * .1, cw2 = SW * .16;
@@ -3004,6 +3017,93 @@ function twinFrame(t) {
     c.beginPath(); c.moveTo(SW * .86 + SW * .06 * Math.cos(Math.PI * 1.6), SH * .14 + SW * .06 * Math.sin(Math.PI * 1.6)); c.lineTo(SW * .86 + SW * .07, SH * .1); c.stroke(); c.restore();
   }
 }
+/* the talking head: a small shader bends the sketch like a real face (the jaw and chin drop together, the mouth
+   shape follows the letters being said, lids slide down to blink, brows lift on "!" and "?") */
+var TG = null;
+var VISEME = { a: [1, 1.04], o: [.85, .8], u: [.55, .7], e: [.62, 1.12], i: [.46, 1.14], y: [.46, 1.1], m: [0, .98], b: [0, .98], p: [0, .98],
+  f: [.14, 1.04], v: [.14, 1.04], w: [.32, .74], l: [.34, 1.02], t: [.3, 1.04], d: [.32, 1.02], n: [.3, 1.02], s: [.18, 1.1], z: [.18, 1.1], c: [.22, 1.06], r: [.36, .9], h: [.5, 1], k: [.34, 1], g: [.36, 1] };
+function twinGL() {
+  if (TG !== null) return TG;
+  try {
+    var c = document.createElement("canvas"), gl = c.getContext("webgl", { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false });
+    if (!gl) { TG = false; return TG; }
+    var hp = gl.getShaderPrecisionFormat && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT), prec = hp && hp.precision > 0 ? "highp" : "mediump";
+    var vs = "attribute vec2 p; varying vec2 uv; void main(){ uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }";
+    var fs = [
+      "precision " + prec + " float;",
+      "varying vec2 uv; uniform sampler2D img; uniform vec2 res, M, chin; uniform float mw, J, spread, jw, blink, brow; uniform vec4 eA, eB;",
+      "float ell(vec2 p, vec4 e) { return length((p - e.xy) / e.zw); }",
+      "void main() {",
+      "  vec2 p = vec2(uv.x * res.x, (1.0 - uv.y) * res.y), q = p; float dx = abs(p.x - M.x);",
+      "  float below = smoothstep(M.y - mw * 0.12, M.y + mw * 0.3, p.y);",
+      "  float fade = 1.0 - smoothstep(chin.y, chin.y + (chin.y - M.y) * 0.55, p.y - J * 0.5);",
+      "  float side = 1.0 - smoothstep(jw * 0.5, jw * 1.05, dx);",
+      "  q.y -= J * below * fade * side;",
+      "  float upper = (1.0 - below) * (1.0 - smoothstep(0.0, mw * 0.8, M.y - p.y)) * (1.0 - smoothstep(mw * 0.7, mw * 1.5, dx));",
+      "  q.y += J * 0.1 * upper;",
+      "  float band = (1.0 - smoothstep(mw * 0.5, mw * 1.3, abs(p.y - (M.y + J * 0.45)))) * (1.0 - smoothstep(mw * 1.05, mw * 1.8, dx));",
+      "  q.x = mix(q.x, M.x + (q.x - M.x) / spread, band);",
+      "  float la = 1.0 - smoothstep(0.75, 1.25, ell(p, eA)), lb = 1.0 - smoothstep(0.75, 1.25, ell(p, eB));",
+      "  q.y -= blink * (eA.w * 1.6 * la + eB.w * 1.6 * lb);",
+      "  float ba = 1.0 - smoothstep(0.6, 1.4, length((p - vec2(eA.x, eA.y - eA.w * 2.6)) / vec2(eA.z * 1.5, eA.w * 2.4)));",
+      "  float bb = 1.0 - smoothstep(0.6, 1.4, length((p - vec2(eB.x, eB.y - eB.w * 2.6)) / vec2(eB.z * 1.5, eB.w * 2.4)));",
+      "  q.y += brow * (ba + bb);",
+      "  vec4 c = texture2D(img, clamp(q / res, 0.0, 1.0));",
+      "  vec2 mc = vec2(M.x, M.y + J * 0.45), r = vec2(mw * 0.8 * spread, max(0.6, J * 0.5));",
+      "  float e = length((p - mc) / r), open = smoothstep(0.6, 2.5, J), yy = (p.y - mc.y) / r.y;",
+      "  float cav = (1.0 - smoothstep(0.62, 1.0, e)) * open * 0.92;",
+      "  vec3 dark = mix(vec3(0.2, 0.19, 0.21), vec3(0.44, 0.39, 0.4), smoothstep(0.05, 0.95, yy));",
+      "  dark = mix(dark, vec3(0.9, 0.88, 0.84), (1.0 - smoothstep(-0.95, -0.55, yy)) * smoothstep(3.0, 7.0, J) * 0.9);",
+      "  c.rgb = mix(c.rgb, dark, cav);",
+      "  c.rgb *= 1.0 - 0.3 * open * (1.0 - smoothstep(0.0, 0.2, abs(e - 0.96)));",
+      "  gl_FragColor = vec4(c.rgb, 1.0);",
+      "}"].join("\n");
+    function sh(type, src) { var o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
+    var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error("link");
+    gl.useProgram(pr);
+    var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    var U = {}; ["img", "res", "M", "chin", "mw", "J", "spread", "jw", "blink", "brow", "eA", "eB"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
+    TG = { c: c, gl: gl, U: U, src: null };
+  } catch (e) { TG = false; }
+  return TG;
+}
+function twinFrame(t) {
+  var s = TW.sprite, k = TW.marks, SW = s.width, SH = s.height, now = performance.now(), G = twinGL();
+  if (!G || !k.chin) { twinFrame2D(t); twinDoodles(TW.work.getContext("2d"), k, SW, SH, t); return; }
+  var talk = TW.speaking || (TW.replyAt && now >= TW.replyAt && now < TW.doneAt), tgt = [0, 1], br = 0;
+  if (talk && TW.reply) {
+    var idx = Math.floor(TW.bAt ? TW.bChar + Math.max(0, (now - TW.bAt) / (TW.msPerChar || 40)) : (now - TW.replyAt) / (TW.msPerChar || 40));
+    var ch = (TW.reply.charAt(Math.min(idx, TW.reply.length - 1)) || " ").toLowerCase();
+    tgt = VISEME[ch] || (/[a-zà-ÿ]/.test(ch) ? [.3, 1] : [.05, 1]);
+    if (/[!?]/.test(TW.reply.slice(Math.max(0, idx - 2), idx + 10))) br = 1;
+  }
+  var jig = talk ? .07 * Math.sin(now * .037) + .04 * Math.sin(now * .071) : 0;
+  TW.mJ = (TW.mJ || 0) + (Math.max(0, tgt[0] + jig) - (TW.mJ || 0)) * .38;
+  TW.mS = (TW.mS || 1) + (tgt[1] - (TW.mS || 1)) * .3;
+  TW.mB = (TW.mB || 0) + (br - (TW.mB || 0)) * .12;
+  if (t > TW.blinkAt + 180) TW.blinkAt = t + 2200 + Math.random() * 3200;
+  var bl = t > TW.blinkAt ? Math.max(0, 1 - Math.abs(t - TW.blinkAt - 90) / 90) : 0;
+  var gl = G.gl, U = G.U;
+  if (G.c.width !== SW || G.c.height !== SH) { G.c.width = SW; G.c.height = SH; }
+  gl.viewport(0, 0, SW, SH);
+  if (G.src !== s) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, s); G.src = s; }
+  var mw = Math.hypot(k.mr.x - k.ml.x, k.mr.y - k.ml.y) / 2;
+  gl.uniform1i(U.img, 0); gl.uniform2f(U.res, SW, SH);
+  gl.uniform2f(U.M, (k.ml.x + k.mr.x) / 2, (k.mt.y + k.mb.y) / 2); gl.uniform1f(U.mw, mw);
+  gl.uniform1f(U.J, TW.mJ * mw * .62); gl.uniform1f(U.spread, TW.mS);
+  gl.uniform2f(U.chin, k.chin.x, k.chin.y); gl.uniform1f(U.jw, k.jw);
+  gl.uniform4f(U.eA, k.e4[0].x, k.e4[0].y, k.e4[0].rx, k.e4[0].ry); gl.uniform4f(U.eB, k.e4[1].x, k.e4[1].y, k.e4[1].rx, k.e4[1].ry);
+  gl.uniform1f(U.blink, bl); gl.uniform1f(U.brow, TW.mB * SH * .012);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  var c = TW.work.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, SW, SH); c.drawImage(G.c, 0, 0);
+  if (bl > .85) k.eyes.forEach(function (e) { c.strokeStyle = "rgba(35,35,40,.7)"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(e.x0, (e.y0 + e.y1) / 2 + 1); c.quadraticCurveTo((e.x0 + e.x1) / 2, e.y1 + 2, e.x1, (e.y0 + e.y1) / 2 + 1); c.stroke(); });
+  twinDoodles(c, k, SW, SH, t);
+}
 function wrapLines(c, text, maxW, maxLines) {
   var words = text.split(/\s+/), lines = [], cur = "";
   words.forEach(function (wd) { var test = cur ? cur + " " + wd : wd; if (c.measureText(test).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = test; });
@@ -3020,7 +3120,7 @@ function alterEgo(ctx, lm, w, h, t) {
   var now = performance.now();
   var W = ctx.canvas.width, H = ctx.canvas.height, V = visibleRect(W, H);
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-  var cw = V.w * .31, pad = cw * .06, sh = cw * 1.2, lab = cw * .17, x0 = V.x + V.w * .035, y0 = V.y + V.h * .115;
+  var cw = V.w * .27, pad = cw * .06, sh = cw * 1.2, lab = cw * .18, x0 = V.x + V.w * .035, y0 = V.y + V.h * .115;
   var tilt = TW.mood === "opposite" ? .07 : TW.mood === "future" ? -.03 : -.065;
   var cardW = cw + pad * 2, cardH = sh + pad + lab;
   TW.card = { x: x0, y: y0, w: cardW, h: cardH };
@@ -3032,8 +3132,9 @@ function alterEgo(ctx, lm, w, h, t) {
     twinFrame(t);
     var rev = Math.min(1, (t - TW.capturedAt) / 900);
     ctx.save(); ctx.beginPath(); ctx.rect(ix, iy, cw * rev, sh); ctx.clip();
-    if (TW.mood === "opposite") { ctx.translate(ix + cw, iy); ctx.scale(-1, 1); ctx.drawImage(TW.work, 0, 0, cw, sh); }
-    else ctx.drawImage(TW.work, ix, iy, cw, sh);
+    var mj = TW.mJ || 0, nod = .011 * Math.sin(t * .0021) + .018 * mj * Math.sin(t * .009), bob = -mj * sh * .008 + Math.sin(t * .0017) * sh * .004;
+    ctx.translate(ix + cw / 2, iy + sh / 2 + bob); ctx.rotate(nod); ctx.scale(1.035 * (TW.mood === "opposite" ? -1 : 1), 1.035);
+    ctx.drawImage(TW.work, -cw / 2, -sh / 2, cw, sh);
     ctx.restore();
     if (rev < 1) { ctx.save(); ctx.translate(ix + cw * rev, iy + sh * (.3 + .4 * Math.abs(Math.sin(t * .02)))); ctx.rotate(.6); ctx.fillStyle = "#f2c84b"; ctx.fillRect(-cw * .02, -cw * .16, cw * .04, cw * .24); ctx.fillStyle = "#333"; ctx.beginPath(); ctx.moveTo(-cw * .02, cw * .08); ctx.lineTo(cw * .02, cw * .08); ctx.lineTo(0, cw * .13); ctx.fill(); ctx.restore(); }
   } else {
@@ -3043,7 +3144,7 @@ function alterEgo(ctx, lm, w, h, t) {
   }
   ctx.strokeStyle = "rgba(0,0,0,.12)"; ctx.lineWidth = 1; ctx.strokeRect(ix, iy, cw, sh);
   ctx.fillStyle = "#2b2b30"; ctx.font = "600 " + Math.round(lab * .62) + "px Caveat, 'Comic Sans MS', cursive"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(TWIN_MOODS[TW.mood].label + ((TTS.off || muted) && TTS.ok ? " \u00b7 no voice" : ""), 0, cardH / 2 - lab * .55);
+  ctx.fillText(TWIN_MOODS[TW.mood].label, 0, cardH / 2 - lab * .55);
   ctx.fillStyle = "rgba(255,236,150,.75)";
   [[-1, -.35], [1, .35]].forEach(function (q) { ctx.save(); ctx.translate(q[0] * cardW * .4, -cardH / 2); ctx.rotate(q[1]); ctx.fillRect(-cw * .12, -cw * .035, cw * .24, cw * .07); ctx.restore(); });
   ctx.restore();
@@ -3195,7 +3296,13 @@ function drawFilter(ctx, lm, w, h, id, t) {
 }
 
 function camStatus(t) { $("camStatus").textContent = t || ""; }
-$("twinMic").addEventListener("click", twinListen);
+$("twinMic").addEventListener("click", function () { ttsUnlock(); twinListen(); });
+$("twinVoice").addEventListener("click", function () {
+  TTS.off = !TTS.off; store("dr-twin-voice2", TTS.off ? "off" : "on");
+  if (TTS.off) { if (TW.speaking) { try { speechSynthesis.cancel(); } catch (e) {} twinTalkDone(); } camHint("Twin voice off"); }
+  else { TTS.unlocked = false; ttsUnlock(); twinSay("Voice on. Finally, I can talk.", 0); }
+  updateTwinBar();
+});
 $("twinBar").addEventListener("submit", function (e) { e.preventDefault(); var i = $("twinInput"); twinSend(i.value); i.value = ""; i.blur(); });
 $("cam").addEventListener("click", function (ev) {
   if (ev.target.closest && ev.target.closest("button, input, form, .strip, .cats, .mixbar")) return;
@@ -3235,7 +3342,8 @@ function pickFilter(fl) {
   /* one filter at a time (Mix off) */
   if (fl.id === "alterego") {
     TW.sprite = null; TW.waitSince = 0; TW.reply = ""; ttsUnlock();
-    setTimeout(function () { camHint(TTS.wasFrozen ? "Voice is off because it froze last time. Turn sound on to try again." : "Tap \u201cTap to talk\u201d and say something. Tap the sketch for a new mood."); TTS.wasFrozen = false; }, 400);
+    if (!TTS.off) twinSay("Hold still. I'm drawing you.", 0);
+    setTimeout(function () { camHint(TTS.wasFrozen ? "The twin's voice is off. Tap the speaker to turn it on." : "Tap \u201cTap to talk\u201d and say something. Tap the sketch for a new mood."); TTS.wasFrozen = false; }, 400);
   }
   filterId = fl.id; stack = fl.id === "none" ? [] : [fl.id];
   if (!anyFace()) lastFaces = [];
@@ -3245,7 +3353,8 @@ function toggleFilter(fl) {
   /* Mix on: tap to add or take off, up to 3, from any group */
   if (fl.id === "alterego") {
     TW.sprite = null; TW.waitSince = 0; TW.reply = ""; ttsUnlock();
-    setTimeout(function () { camHint(TTS.wasFrozen ? "Voice is off because it froze last time. Turn sound on to try again." : "Tap \u201cTap to talk\u201d and say something. Tap the sketch for a new mood."); TTS.wasFrozen = false; }, 400);
+    if (!TTS.off) twinSay("Hold still. I'm drawing you.", 0);
+    setTimeout(function () { camHint(TTS.wasFrozen ? "The twin's voice is off. Tap the speaker to turn it on." : "Tap \u201cTap to talk\u201d and say something. Tap the sketch for a new mood."); TTS.wasFrozen = false; }, 400);
   }
   if (fl.id === "none") stack = [];
   else if (stack.indexOf(fl.id) >= 0) stack.splice(stack.indexOf(fl.id), 1);
@@ -3363,7 +3472,7 @@ function stopCam() {
   camOn = false; cancelAnimationFrame(camRAF); trk.shown = null; trk.states = []; lastFaces = []; wordSmokeSync();
   TW.sprite = null; TW.waitSince = 0; TW.heard = ""; TW.busy = false;
   if (TW.rec) { var tr = TW.rec; TW.rec = null; TW.listening = false; try { tr.abort(); } catch (e) {} }
-  if (TTS.ok && TW.speaking) { try { speechSynthesis.cancel(); } catch (e) {} } TW.speaking = false; SPEECH.hold = false; store("dr-twin-talking", "");
+  if (TTS.ok && TW.speaking) { try { speechSynthesis.cancel(); } catch (e) {} } TW.speaking = false; SPEECH.hold = false; store("dr-twin-talking2", "");
   MM.ring = []; MOOD.blooms = []; MOOD.c.getContext("2d").clearRect(0, 0, MOOD.c.width, MOOD.c.height);
   if (camStream) { camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; }
   $("cam").classList.remove("open", "review"); camStatus("");
@@ -3433,7 +3542,6 @@ function rimshot() {
 }
 $("mute").addEventListener("click", function () {
   muted = !muted; this.setAttribute("aria-pressed", String(muted));
-  if (!muted && TTS.off) { TTS.off = false; store("dr-twin-voice", "on"); }
   this.setAttribute("aria-label", muted ? "Sound is off. Turn sound on" : "Sound is on. Turn sound off");
   $("wave").style.display = muted ? "none" : "";
 });
