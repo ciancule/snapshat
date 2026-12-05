@@ -152,6 +152,10 @@ ol.steps li::before { content: counter(s); background: var(--accent); color: #ff
 .mixbar { display: none; gap: 8px; padding: 12px 16px 0; overflow-x: auto; scrollbar-width: none; }
 .mixbar::-webkit-scrollbar { display: none; }
 .cam.mixing .mixbar { display: flex; }
+.twinbar { display: flex; gap: 8px; padding: 12px 16px 0; }
+.twinbar[hidden], .cam.review .twinbar { display: none; }
+.twinbar input { flex: 1; min-width: 0; border: 0; border-radius: 99px; padding: 9px 14px; font: inherit; font-size: 16px; background: rgba(255,255,255,.92); color: #111; }
+.twinbar button { border: 0; border-radius: 99px; padding: 0 16px; font-weight: 700; background: #ffd23f; color: #111; cursor: pointer; }
 .cam.review .mixbar { display: none; }
 .mixbar .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 99px; padding: 5px 10px 5px 5px; background: rgba(0,0,0,.5); color: #fff; font-weight: 700; font-size: .82rem; cursor: pointer; }
 .mixbar .chip b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #ffd23f; color: #111; font-size: .75rem; }
@@ -217,7 +221,7 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
     </button>
     <button type="button" id="optSelfie">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9 14.5c1.6 1.4 4.4 1.4 6 0"/><path d="M9 10h.01M15 10h.01"/><path d="M5 4l1.5 2M19 4l-1.5 2"/></svg>
-      <div><b>Selfie with filters</b><span>Brain hatch, snow globe, Einstein, anime, goth, vampire...</span></div>
+      <div><b>Selfie with filters</b><span>Alter ego, brain hatch, snow globe, Einstein, anime...</span></div>
     </button>
   </div>
 </section>
@@ -265,6 +269,7 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
   </div>
   <div class="status" id="camStatus" aria-live="polite"></div>
   <div class="bottom">
+    <form class="twinbar" id="twinBar" hidden><input id="twinInput" type="text" maxlength="200" placeholder="Say something to your twin" aria-label="Message your twin" autocomplete="off"><button type="submit">Send</button></form>
     <div class="mixbar" id="mixbar" aria-live="polite"></div>
     <div class="cats" id="cats" role="group" aria-label="Filter groups"></div>
     <div class="strip" id="strip" role="group" aria-label="Filters"></div>
@@ -283,7 +288,7 @@ var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
 /* Version stamp. Each new version hides today's fine print and reply again, so changes show right away. */
-var BUILD = "20261205002646";
+var BUILD = "20261205171140";
 /* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
 var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 /* Face filter engine (runs on the phone; nothing is uploaded). */
@@ -1026,6 +1031,7 @@ var FILTERS = [
   { id: "sketch", label: "Color sketch", cat: "looks", swatch: "repeating-linear-gradient(135deg,#ffe3c8 0 4px,#9fb3e0 4px 5px)" },
   { id: "manga", label: "Manga", cat: "looks", swatch: "repeating-conic-gradient(#111 0 4deg,#fff 4deg 14deg)" },
   { id: "brainhatch", label: "Brain hatch", cat: "huh", face: true, swatch: "radial-gradient(circle at 50% 36%,#c9a24a 0 15%,#2b2f3a 16% 27%,#8f98a8 28% 33%,transparent 34%),linear-gradient(#f2c9a6,#e0a982)" },
+  { id: "alterego", label: "Alter ego", cat: "huh", face: true, swatch: "radial-gradient(ellipse 22% 27% at 50% 44%,transparent 0 92%,#3a3a40 93% 100%,transparent 101%),radial-gradient(circle at 42% 42%,#3a3a40 0 4%,transparent 5%),radial-gradient(circle at 58% 42%,#3a3a40 0 4%,transparent 5%),repeating-linear-gradient(135deg,#f4f2ec 0 4px,#c9c4b9 4px 5px)" },
   { id: "snowglobe", label: "Snow globe", cat: "huh", face: true, swatch: "radial-gradient(circle at 35% 30%,#ffffff 0 4%,transparent 5%),radial-gradient(circle at 64% 42%,#ffffff 0 3%,transparent 4%),radial-gradient(circle at 46% 58%,#ffffff 0 3%,transparent 4%),radial-gradient(circle at 50% 42%,#2e4a6b 0 50%,#a9cbe3 51% 56%,transparent 57%),linear-gradient(#1b2233 0 70%,#7a4e2d 71%)" },
   { id: "minime", label: "Mini-me parade", cat: "huh", face: true, swatch: "radial-gradient(circle at 25% 45%,#f2c9a6 0 11%,transparent 12%),radial-gradient(circle at 50% 45%,#f2c9a6 0 11%,transparent 12%),radial-gradient(circle at 75% 45%,#f2c9a6 0 11%,transparent 12%),linear-gradient(transparent 0 58%,#7f77dd 59% 78%,transparent 79%),linear-gradient(#ffe3f1,#d9d2ff)" },
   { id: "kintsugi", label: "Kintsugi", cat: "huh", face: true, colour: true, swatch: "linear-gradient(115deg,transparent 44%,#d4a62a 45% 50%,transparent 51%),linear-gradient(35deg,transparent 60%,#d4a62a 61% 65%,transparent 66%),linear-gradient(160deg,transparent 25%,#d4a62a 26% 29%,transparent 30%),linear-gradient(#fbfaf7,#dcd6cc)" },
@@ -2691,36 +2697,6 @@ function moodPaint(ctx, lm, w, h, t) {
 var WS = { rec: null, mode: "fallback", denied: false, queue: [], words: [], done: {}, fails: 0, lastEmit: 0, wasOpen: false, R: rng(42) };
 var PUFF_WORDS = ["hey", "wow", "lol", "omg", "bruh", "yes", "no", "huh?", "meh", "yay", "hmm", "what", "ok", "nope", "boo", "hi", "bye", "ugh", "slay", "yikes"];
 var WORD_COLS = ["#ffd56b", "#9fe1cb", "#f4c0d1", "#afa9ec", "#ffbe76", "#b5d4f4"];
-function wordSmokeSync() {
-  var on = camOn && stack.indexOf("wordsmoke") >= 0;
-  if (!on) { if (WS.rec) { WS.rec.onend = null; try { WS.rec.abort(); } catch (e) {} WS.rec = null; } return; }
-  if (WS.rec || WS.denied) return;
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { WS.mode = "fallback"; camHint("Open your mouth to puff out words"); return; }
-  try {
-    var r = new SR(); r.continuous = true; r.interimResults = true; r.lang = navigator.language || "en-US";
-    WS.done = {};
-    r.onresult = function (e) {
-      for (var i = e.resultIndex; i < e.results.length; i++) {
-        var res = e.results[i], words = res[0].transcript.trim().split(/\s+/).filter(Boolean), stable = res.isFinal ? words.length : words.length - 1;
-        var done = WS.done[i] || 0;
-        for (var k = done; k < stable; k++) if (WS.queue.length < 20) WS.queue.push(words[k]);
-        WS.done[i] = Math.max(done, stable);
-      }
-      WS.fails = 0;
-    };
-    r.onerror = function (e) {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") { WS.denied = true; WS.mode = "fallback"; camHint("No mic, so words puff out when you open your mouth"); }
-    };
-    r.onend = function () {
-      WS.rec = null;
-      if (++WS.fails > 4) { WS.mode = "fallback"; return; }
-      if (camOn && stack.indexOf("wordsmoke") >= 0 && !WS.denied) setTimeout(wordSmokeSync, 300);
-    };
-    r.start(); WS.rec = r; WS.mode = "speech";
-    camHint("Listening... say something");
-  } catch (e) { WS.mode = "fallback"; }
-}
 function wordSmoke(ctx, lm, w, h, t) {
   var fr = lm.fr, f = fr.f, ex = lm.ex, st = lm.st, dt = stepDt(st, "wsT", t), R = WS.R;
   var mo = mid(P(lm, 13, w, h), P(lm, 14, w, h)), open = ex.mouth > .3;
@@ -2756,6 +2732,245 @@ function wordSmoke(ctx, lm, w, h, t) {
     ctx.fillStyle = wd.col; ctx.fillText(wd.s, 0, 0); ctx.restore();
     return true;
   });
+}
+
+/* --- Speech: one shared recognizer for Word smoke and the alter ego --- */
+var SPEECH = { rec: null, denied: false, fails: 0 };
+function speechWanted() { return camOn && (stack.indexOf("wordsmoke") >= 0 || stack.indexOf("alterego") >= 0); }
+function speechSync() {
+  if (!speechWanted()) { if (SPEECH.rec) { SPEECH.rec.onend = null; try { SPEECH.rec.abort(); } catch (e) {} SPEECH.rec = null; } updateTwinBar(); return; }
+  updateTwinBar();
+  if (SPEECH.rec || SPEECH.denied) return;
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { WS.mode = "fallback"; TW.noMic = true; updateTwinBar(); if (stack.indexOf("wordsmoke") >= 0) camHint("Open your mouth to puff out words"); return; }
+  try {
+    var r = new SR(); r.continuous = true; r.interimResults = true; r.lang = navigator.language || "en-US";
+    WS.done = {}; TW.fromIdx = 0; TW.lastLen = 0;
+    r.onresult = function (e) {
+      if (stack.indexOf("wordsmoke") >= 0) {
+        for (var i = e.resultIndex; i < e.results.length; i++) {
+          var res = e.results[i], words = res[0].transcript.trim().split(/\s+/).filter(Boolean), stable = res.isFinal ? words.length : words.length - 1;
+          var done = WS.done[i] || 0;
+          for (var k = done; k < stable; k++) if (WS.queue.length < 20) WS.queue.push(words[k]);
+          WS.done[i] = Math.max(done, stable);
+        }
+      }
+      if (stack.indexOf("alterego") >= 0) twinHeard(e);
+      SPEECH.fails = 0;
+    };
+    r.onerror = function (e) {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        SPEECH.denied = true; WS.mode = "fallback"; TW.noMic = true; updateTwinBar();
+        camHint(stack.indexOf("alterego") >= 0 ? "No mic, so type to your twin instead" : "No mic, so words puff out when you open your mouth");
+      }
+    };
+    r.onend = function () {
+      SPEECH.rec = null;
+      if (++SPEECH.fails > 4) { WS.mode = "fallback"; TW.noMic = true; updateTwinBar(); return; }
+      if (speechWanted() && !SPEECH.denied) setTimeout(speechSync, 300);
+    };
+    r.start(); SPEECH.rec = r; WS.mode = "speech";
+    camHint(stack.indexOf("alterego") >= 0 ? "Talk to your twin. Tap it to change its mood." : "Listening... say something");
+  } catch (e) { WS.mode = "fallback"; TW.noMic = true; updateTwinBar(); }
+}
+function wordSmokeSync() { speechSync(); }
+
+/* --- Alter ego: a pencil sketch of her that lives in the corner of the camera and talks back.
+   She talks out loud; what she says goes to the Dad-bot server in "alter ego" mode; the reply types out
+   in a speech bubble while the sketch's mouth moves. Tap the sketch to switch moods. --- */
+var TWIN_MOODS = {
+  sassy: { label: "Sassy twin", hello: "Finally, you showed up. I'm the original, by the way. Talk to me." },
+  future: { label: "Future you · 2043", hello: "Past me! It's you from 2043. The time machine's listening, say something." },
+  opposite: { label: "Opposite day", hello: "Don't talk to me. (Please talk to me.)" }
+};
+var TW = { mood: (function () { var m = load("dr-twin-mood"); return TWIN_MOODS[m] ? m : "sassy"; })(),
+  sprite: null, work: document.createElement("canvas"), marks: null, capturedAt: 0, waitSince: 0, hist: [],
+  heard: "", lastChange: 0, final: false, fromIdx: 0, lastLen: 0, busy: false, said: "", reply: "", replyAt: 0, doneAt: 0,
+  face: "neutral", card: null, drawnAt: -1, blinkAt: 0, noMic: false };
+function twinHeard(e) {
+  if (e.results.length < TW.fromIdx) TW.fromIdx = 0;
+  var parts = [];
+  for (var i = TW.fromIdx; i < e.results.length; i++) parts.push(e.results[i][0].transcript.trim());
+  TW.lastLen = e.results.length;
+  var s = parts.join(" ").replace(/\s+/g, " ").trim();
+  if (s && s !== TW.heard) { TW.heard = s; TW.lastChange = performance.now(); }
+  TW.final = e.results.length ? e.results[e.results.length - 1].isFinal : false;
+}
+function twinSend(text) {
+  text = String(text || "").trim().slice(0, 300);
+  if (!text || TW.busy) return;
+  TW.busy = true; TW.said = text; TW.reply = ""; TW.replyAt = 0;
+  TW.hist.push({ role: "user", content: text }); if (TW.hist.length > 10) TW.hist = TW.hist.slice(-10);
+  while (TW.hist.length && TW.hist[0].role !== "user") TW.hist.shift();
+  function done(reply, keep) {
+    if (!keep) TW.hist.pop(); else TW.hist.push({ role: "assistant", content: reply });
+    TW.reply = reply; TW.replyAt = performance.now(); TW.doneAt = TW.replyAt + reply.length * 32 + 300; TW.busy = false;
+  }
+  if (!DADBOT_URL) { done("I need Dad-bot's server to talk. Ask Dad to plug me in.", false); return; }
+  fetch(DADBOT_URL.replace(/\/+$/, "") + "/chat", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ device: deviceId(), mode: "alterego", mood: TW.mood, messages: TW.hist, context: { face: TW.face } })
+  }).then(function (res) {
+    return res.json().catch(function () { return {}; }).then(function (j) { return { status: res.status, j: j }; });
+  }).then(function (o) {
+    if (o.status === 200 && o.j.reply) done(o.j.reply, true);
+    else done(o.status === 429 ? "Whoa, we're talking too fast. Give me a minute to sharpen my pencil." : "My pencil lost signal. Say that again?", false);
+  }).catch(function () { done("My pencil lost signal. Say that again?", false); });
+}
+function setTwinMood(m) {
+  TW.mood = m; store("dr-twin-mood", m); TW.hist = [];
+  TW.reply = TWIN_MOODS[m].hello; TW.replyAt = performance.now(); TW.doneAt = TW.replyAt + TW.reply.length * 32 + 300; TW.said = "";
+}
+function updateTwinBar() {
+  var bar = $("twinBar"); if (!bar) return;
+  bar.hidden = !(camOn && stack.indexOf("alterego") >= 0 && TW.noMic);
+}
+function visibleRect(W, H) {
+  var cw = camCanvas.clientWidth || W, ch = camCanvas.clientHeight || H, k = Math.max(cw / W, ch / H), vw = cw / k, vh = ch / k;
+  return { x: (W - vw) / 2, y: (H - vh) / 2, w: vw, h: vh, k: k };
+}
+function twinCapture(ctx, lm, w, h, t) {
+  var ex = lm.ex, fr = lm.fr, good = ex.eyes[0].open > .6 && ex.eyes[1].open > .6 && ex.mouth < .2 && Math.abs(fr.R[2]) < .3;
+  if (!TW.waitSince) TW.waitSince = t;
+  if (!good && t - TW.waitSince < 2500) return;
+  var m = ctx.getTransform(), ov = pts(lm, OVAL, w, h).map(function (p) { return toDevice(m, p); });
+  var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  ov.forEach(function (p) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); });
+  var fw = x1 - x0, fh = y1 - y0; if (fw < 20) return;
+  var cw = fw * 1.75, chh = cw * 1.2, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - fh * .1, sx = cx - cw / 2, sy = cy - chh / 2;
+  var SW = 360, SH = 432, c = document.createElement("canvas"); c.width = SW; c.height = SH;
+  var x = c.getContext("2d"); x.fillStyle = "#f4f2ec"; x.fillRect(0, 0, SW, SH);
+  x.drawImage(ctx.canvas, sx, sy, cw, chh, 0, 0, SW, SH);
+  function S(i) { var d = toDevice(m, P(lm, i, w, h)); return { x: (d.x - sx) / cw * SW, y: (d.y - sy) / chh * SH }; }
+  TW.marks = { ml: S(61), mr: S(291), mt: S(13), mb: S(14), top: S(10),
+    eyes: [EYE_A, EYE_B].map(function (E) { var p = E.map(S), a = 1e9, b = 1e9, c2 = -1e9, d = -1e9; p.forEach(function (q) { a = Math.min(a, q.x); b = Math.min(b, q.y); c2 = Math.max(c2, q.x); d = Math.max(d, q.y); }); return { x0: a, y0: b, x1: c2, y1: d }; }) };
+  try { pencil(x, SW, SH, t); } catch (e) { sketch(x, SW, SH, false); }
+  TW.sprite = c; TW.work.width = SW; TW.work.height = SH; TW.capturedAt = t; TW.blinkAt = t + 2500;
+  if (!TW.reply) { TW.reply = TWIN_MOODS[TW.mood].hello; TW.replyAt = performance.now() + 900; TW.doneAt = TW.replyAt + TW.reply.length * 32 + 300; }
+}
+function twinFrame(t) {
+  var s = TW.sprite, k = TW.marks, c = TW.work.getContext("2d"), SW = s.width, SH = s.height;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, SW, SH);
+  var talking = TW.replyAt && performance.now() >= TW.replyAt && performance.now() < TW.doneAt;
+  var mw = Math.hypot(k.mr.x - k.ml.x, k.mr.y - k.ml.y), ym = (k.mt.y + k.mb.y) / 2, mx = (k.ml.x + k.mr.x) / 2;
+  var J = talking ? mw * .2 * (.35 + .65 * Math.abs(Math.sin(t * .021)) * (.6 + .4 * Math.abs(Math.sin(t * .053)))) : 0;
+  if (J < 1) c.drawImage(s, 0, 0);
+  else {
+    c.drawImage(s, 0, 0, SW, ym, 0, 0, SW, ym);
+    c.drawImage(s, 0, ym, SW, SH - ym, 0, ym + J, SW, SH - ym);
+    c.drawImage(s, 0, ym, SW, 1, 0, ym, SW, J + 1);
+    c.save(); c.beginPath(); c.ellipse(mx, ym + J / 2, mw * .36, J * .62 + 1, 0, 0, Math.PI * 2);
+    c.fillStyle = "rgba(38,36,44,.88)"; c.fill(); c.clip();
+    c.fillStyle = "#ebe8e0"; c.fillRect(mx - mw * .3, ym - J * .1, mw * .6, J * .3); c.restore();
+    c.strokeStyle = "rgba(40,40,46,.7)"; c.lineWidth = 1.5; c.beginPath(); c.ellipse(mx, ym + J / 2, mw * .36, J * .62 + 1, 0, 0, Math.PI * 2); c.stroke();
+  }
+  if (t > TW.blinkAt + 140) TW.blinkAt = t + 2200 + Math.random() * 3200;
+  if (t > TW.blinkAt) {
+    k.eyes.forEach(function (e) {
+      var ew = e.x1 - e.x0, eh = Math.max(4, e.y1 - e.y0), px = e.x0 - ew * .15, pw = ew * 1.3, py = e.y0 - eh * .3, ph = eh * 1.6;
+      c.drawImage(s, px, Math.max(0, py - ph * .95), pw, ph * .8, px, py, pw, ph);
+      c.strokeStyle = "rgba(35,35,40,.85)"; c.lineWidth = 2; c.beginPath(); c.moveTo(e.x0, (e.y0 + e.y1) / 2); c.quadraticCurveTo((e.x0 + e.x1) / 2, e.y1 + eh * .2, e.x1, (e.y0 + e.y1) / 2); c.stroke();
+    });
+  }
+  c.strokeStyle = "rgba(34,34,40,.85)"; c.fillStyle = "rgba(34,34,40,.85)"; c.lineWidth = 2.5; c.lineCap = "round"; c.lineJoin = "round";
+  if (TW.mood === "sassy") {
+    var tx = k.top.x, ty = k.top.y - SH * .1, cw2 = SW * .16;
+    c.save(); c.translate(tx + SW * .04, ty); c.rotate(-.18);
+    c.beginPath(); c.moveTo(-cw2 / 2, 0); c.lineTo(-cw2 / 2, -cw2 * .45); c.lineTo(-cw2 / 4, -cw2 * .2); c.lineTo(0, -cw2 * .55); c.lineTo(cw2 / 4, -cw2 * .2); c.lineTo(cw2 / 2, -cw2 * .45); c.lineTo(cw2 / 2, 0); c.closePath(); c.stroke();
+    [-cw2 / 2, 0, cw2 / 2].forEach(function (q, i) { c.beginPath(); c.arc(q, i === 1 ? -cw2 * .6 : -cw2 * .5, 3, 0, Math.PI * 2); c.fill(); });
+    c.restore();
+    [[SW * .84, SH * .3, 10], [SW * .12, SH * .55, 7]].forEach(function (q, i) { star4(c, q[0], q[1], q[2] * (.75 + .25 * Math.sin(t * .004 + i * 2))); c.fill(); });
+  } else if (TW.mood === "future") {
+    k.eyes.forEach(function (e) { var r = (e.x1 - e.x0) * .78; c.beginPath(); c.arc((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2, r, 0, Math.PI * 2); c.stroke(); });
+    var a = k.eyes[0], b = k.eyes[1], ra = (a.x1 - a.x0) * .78, rb = (b.x1 - b.x0) * .78;
+    c.beginPath(); c.moveTo((a.x0 + a.x1) / 2 + ra * (a.x0 < b.x0 ? 1 : -1), (a.y0 + a.y1) / 2); c.lineTo((b.x0 + b.x1) / 2 + rb * (a.x0 < b.x0 ? -1 : 1), (b.y0 + b.y1) / 2); c.stroke();
+    if ((t % 3200) < 160) {
+      for (var i = 0; i < 4; i++) { var yy = Math.floor(Math.random() * SH * .9), hh = 6 + Math.random() * 18; c.drawImage(TW.work, 0, yy, SW, hh, (Math.random() - .5) * 26, yy, SW, hh); }
+    }
+  } else {
+    c.save(); c.lineWidth = 2.5; c.beginPath(); c.arc(SW * .86, SH * .14, SW * .06, Math.PI * .2, Math.PI * 1.6); c.stroke();
+    c.beginPath(); c.moveTo(SW * .86 + SW * .06 * Math.cos(Math.PI * 1.6), SH * .14 + SW * .06 * Math.sin(Math.PI * 1.6)); c.lineTo(SW * .86 + SW * .07, SH * .1); c.stroke(); c.restore();
+  }
+}
+function wrapLines(c, text, maxW, maxLines) {
+  var words = text.split(/\s+/), lines = [], cur = "";
+  words.forEach(function (wd) { var test = cur ? cur + " " + wd : wd; if (c.measureText(test).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = test; });
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, "") + "…"; }
+  return lines;
+}
+function alterEgo(ctx, lm, w, h, t) {
+  if (TW.drawnAt === t) return;
+  TW.drawnAt = t;
+  var ex = lm.ex;
+  TW.face = ex.smile > .45 ? "smiling" : ex.browDown > .4 ? "frowning" : (ex.mouth > .45 || ex.wide > .45) ? "surprised" : ex.browUp > .45 ? "eyebrows raised" : "neutral";
+  if (!TW.sprite) twinCapture(ctx, lm, w, h, t);
+  var now = performance.now();
+  if (TW.heard && !TW.busy && now > TW.doneAt && now - TW.lastChange > (TW.final ? 650 : 1500)) { var q = TW.heard; TW.heard = ""; TW.fromIdx = TW.lastLen; twinSend(q); }
+  var W = ctx.canvas.width, H = ctx.canvas.height, V = visibleRect(W, H);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  var cw = V.w * .31, pad = cw * .06, sh = cw * 1.2, lab = cw * .17, x0 = V.x + V.w * .035, y0 = V.y + V.h * .115;
+  var tilt = TW.mood === "opposite" ? .07 : TW.mood === "future" ? -.03 : -.065;
+  var cardW = cw + pad * 2, cardH = sh + pad + lab;
+  TW.card = { x: x0, y: y0, w: cardW, h: cardH };
+  ctx.save(); ctx.translate(x0 + cardW / 2, y0 + cardH / 2); ctx.rotate(tilt);
+  ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.fillRect(-cardW / 2 + cw * .025, -cardH / 2 + cw * .035, cardW, cardH);
+  ctx.fillStyle = "#fbfaf6"; ctx.fillRect(-cardW / 2, -cardH / 2, cardW, cardH);
+  var ix = -cardW / 2 + pad, iy = -cardH / 2 + pad;
+  if (TW.sprite) {
+    twinFrame(t);
+    var rev = Math.min(1, (t - TW.capturedAt) / 900);
+    ctx.save(); ctx.beginPath(); ctx.rect(ix, iy, cw * rev, sh); ctx.clip();
+    if (TW.mood === "opposite") { ctx.translate(ix + cw, iy); ctx.scale(-1, 1); ctx.drawImage(TW.work, 0, 0, cw, sh); }
+    else ctx.drawImage(TW.work, ix, iy, cw, sh);
+    ctx.restore();
+    if (rev < 1) { ctx.save(); ctx.translate(ix + cw * rev, iy + sh * (.3 + .4 * Math.abs(Math.sin(t * .02)))); ctx.rotate(.6); ctx.fillStyle = "#f2c84b"; ctx.fillRect(-cw * .02, -cw * .16, cw * .04, cw * .24); ctx.fillStyle = "#333"; ctx.beginPath(); ctx.moveTo(-cw * .02, cw * .08); ctx.lineTo(cw * .02, cw * .08); ctx.lineTo(0, cw * .13); ctx.fill(); ctx.restore(); }
+  } else {
+    ctx.fillStyle = "#efece4"; ctx.fillRect(ix, iy, cw, sh);
+    ctx.fillStyle = "#6b6760"; ctx.font = "600 " + Math.round(cw * .1) + "px Caveat, 'Comic Sans MS', cursive"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("Hold still...", ix + cw / 2, iy + sh * .45); ctx.fillText("drawing you", ix + cw / 2, iy + sh * .45 + cw * .12);
+  }
+  ctx.strokeStyle = "rgba(0,0,0,.12)"; ctx.lineWidth = 1; ctx.strokeRect(ix, iy, cw, sh);
+  ctx.fillStyle = "#2b2b30"; ctx.font = "600 " + Math.round(lab * .62) + "px Caveat, 'Comic Sans MS', cursive"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(TWIN_MOODS[TW.mood].label, 0, cardH / 2 - lab * .55);
+  ctx.fillStyle = "rgba(255,236,150,.75)";
+  [[-1, -.35], [1, .35]].forEach(function (q) { ctx.save(); ctx.translate(q[0] * cardW * .4, -cardH / 2); ctx.rotate(q[1]); ctx.fillRect(-cw * .12, -cw * .035, cw * .24, cw * .07); ctx.restore(); });
+  ctx.restore();
+  /* speech bubble */
+  var bx = x0 + cardW + V.w * .04, bxr = V.x + V.w * .965, bw = bxr - bx, fs = Math.round(V.w * .046);
+  ctx.font = "600 " + fs + "px Caveat, 'Comic Sans MS', cursive";
+  var text, typing = false;
+  if (TW.busy) text = null;
+  else if (TW.reply && now >= TW.replyAt) { var n = Math.floor((now - TW.replyAt) / 32); text = TW.reply.slice(0, n); typing = n < TW.reply.length; }
+  else text = "";
+  var lines = text ? wrapLines(ctx, text, bw - fs * 1.1, 5) : [], bh = Math.max(1, lines.length) * fs * 1.12 + fs * .9;
+  if (TW.busy || lines.length) {
+    var by = y0 + V.h * .015, r = fs * .55;
+    ctx.fillStyle = "rgba(0,0,0,.18)"; rrect(ctx, bx + fs * .1, by + fs * .14, bw, bh, r); ctx.fill();
+    ctx.fillStyle = "#ffffff"; rrect(ctx, bx, by, bw, bh, r); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx + 2, by + fs * .7); ctx.lineTo(bx - fs * .7, by + fs * .95); ctx.lineTo(bx + 2, by + fs * 1.35); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#24232b"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    if (TW.busy) { for (var d = 0; d < 3; d++) { ctx.globalAlpha = .35 + .65 * Math.max(0, Math.sin(now * .008 - d * .8)); ctx.beginPath(); ctx.arc(bx + fs * (.9 + d * .55), by + bh / 2, fs * .14, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = 1; }
+    else lines.forEach(function (L, i) { ctx.fillText(L + (typing && i === lines.length - 1 ? "▏" : ""), bx + fs * .55, by + fs * .42 + i * fs * 1.12); });
+  }
+  /* what she said, under the sketch */
+  var you = TW.heard || ((TW.busy || now < TW.doneAt + 1500) ? TW.said : "");
+  if (you) {
+    var fs2 = Math.round(V.w * .028), yw = cardW * 1.05; ctx.font = "600 " + fs2 + "px Figtree, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    var yl = wrapLines(ctx, "you: " + you, yw - fs2 * 1.4, 3), yh = yl.length * fs2 * 1.25 + fs2 * .8, yy = y0 + cardH + V.h * .02;
+    ctx.fillStyle = "rgba(0,0,0,.55)"; rrect(ctx, x0, yy, yw, yh, fs2 * .7); ctx.fill();
+    ctx.fillStyle = TW.heard ? "#ffe08a" : "#ffffff"; yl.forEach(function (L, i) { ctx.fillText(L, x0 + fs2 * .7, yy + fs2 * .4 + i * fs2 * 1.25); });
+  }
+  ctx.restore();
+}
+function twinTap(ev) {
+  if (!TW.card || stack.indexOf("alterego") < 0) return;
+  var W = camCanvas.width, H = camCanvas.height, V = visibleRect(W, H), r = camCanvas.getBoundingClientRect();
+  var x = V.x + (ev.clientX - r.left) / V.k, y = V.y + (ev.clientY - r.top) / V.k, c = TW.card;
+  if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) {
+    var order = ["sassy", "future", "opposite"]; setTwinMood(order[(order.indexOf(TW.mood) + 1) % 3]);
+    camHint(TWIN_MOODS[TW.mood].label);
+  }
 }
 
 function drawFilter(ctx, lm, w, h, id, t) {
@@ -2845,6 +3060,7 @@ function drawFilter(ctx, lm, w, h, id, t) {
     if (id === "count") cape(ctx, lm, w, h);
     ctx.save(); lipsRing(ctx, lm, w, h); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "rgba(80,0,25,.5)"; ctx.fill("evenodd"); ctx.restore();
     fangs(ctx, lm, w, h); vampEyes(ctx, lm, w, h, t);
+  } else if (id === "alterego") { alterEgo(ctx, lm, w, h, t);
   } else if (id === "brainhatch") { brainHatch(ctx, lm, w, h, t);
   } else if (id === "snowglobe") { snowGlobe(ctx, lm, w, h, t);
   } else if (id === "minime") { miniMe(ctx, lm, w, h, t);
@@ -2868,6 +3084,8 @@ function drawFilter(ctx, lm, w, h, id, t) {
 }
 
 function camStatus(t) { $("camStatus").textContent = t || ""; }
+$("twinBar").addEventListener("submit", function (e) { e.preventDefault(); var i = $("twinInput"); twinSend(i.value); i.value = ""; i.blur(); });
+$("cam").addEventListener("click", function (ev) { if (ev.target.closest && ev.target.closest("button, input, form, .strip, .cats, .mixbar")) return; twinTap(ev); });
 function buildCats() {
   var row = $("cats"); row.textContent = "";
   var mx = make("button", "mixbtn"); mx.type = "button"; mx.setAttribute("aria-pressed", String(mixOn)); mx.setAttribute("aria-label", "Mix filters");
@@ -2899,12 +3117,14 @@ function stackStatus() {
 }
 function pickFilter(fl) {
   /* one filter at a time (Mix off) */
+  if (fl.id === "alterego") { TW.sprite = null; TW.waitSince = 0; }
   filterId = fl.id; stack = fl.id === "none" ? [] : [fl.id];
   if (!anyFace()) lastFaces = [];
   stackStatus(); refreshPicks(); wordSmokeSync();
 }
 function toggleFilter(fl) {
   /* Mix on: tap to add or take off, up to 3, from any group */
+  if (fl.id === "alterego") { TW.sprite = null; TW.waitSince = 0; }
   if (fl.id === "none") stack = [];
   else if (stack.indexOf(fl.id) >= 0) stack.splice(stack.indexOf(fl.id), 1);
   else if (stack.length >= 3) { camHint("Up to 3 filters. Tap one to take it off."); return; }
@@ -3003,6 +3223,7 @@ function openCam() {
 }
 function stopCam() {
   camOn = false; cancelAnimationFrame(camRAF); trk.shown = null; trk.states = []; lastFaces = []; wordSmokeSync();
+  TW.sprite = null; TW.waitSince = 0; TW.heard = ""; TW.busy = false;
   MM.ring = []; MOOD.blooms = []; MOOD.c.getContext("2d").clearRect(0, 0, MOOD.c.width, MOOD.c.height);
   if (camStream) { camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; }
   $("cam").classList.remove("open", "review"); camStatus("");
