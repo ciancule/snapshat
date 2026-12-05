@@ -160,6 +160,8 @@ ol.steps li::before { content: counter(s); background: var(--accent); color: #ff
 .twinbar .mic[hidden] { display: none; }
 .twinbar .spk { width: 46px; height: 46px; padding: 0; display: grid; place-items: center; background: rgba(255,255,255,.88); color: #111; flex: none; }
 .twinbar .spk svg { width: 22px; height: 22px; }
+.twinbar .who { height: 46px; padding: 0 12px; flex: none; background: rgba(255,255,255,.88); color: #111; font-size: .85rem; font-weight: 800; }
+.twinbar .who[hidden] { display: none; }
 .twinbar .spk .off, .twinbar .spk[aria-pressed="false"] .on { display: none; }
 .twinbar .spk[aria-pressed="false"] .off { display: inline; }
 .twinbar .spk[aria-pressed="false"] { background: rgba(255,255,255,.55); }
@@ -280,7 +282,7 @@ canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events
   </div>
   <div class="status" id="camStatus" aria-live="polite"></div>
   <div class="bottom">
-    <form class="twinbar" id="twinBar" hidden><button type="button" class="spk" id="twinVoice" aria-label="Twin voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button><button type="button" class="mic" id="twinMic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Tap to talk</span></button><input id="twinInput" type="text" maxlength="200" placeholder="Say something to your twin" aria-label="Message your twin" autocomplete="off" hidden><button type="submit" id="twinSendBtn" hidden>Send</button></form>
+    <form class="twinbar" id="twinBar" hidden><button type="button" class="spk" id="twinVoice" aria-label="Twin voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button><button type="button" class="who" id="twinWho" aria-label="Twin's voice">Bella</button><button type="button" class="mic" id="twinMic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Tap to talk</span></button><input id="twinInput" type="text" maxlength="200" placeholder="Say something to your twin" aria-label="Message your twin" autocomplete="off" hidden><button type="submit" id="twinSendBtn" hidden>Send</button></form>
     <div class="mixbar" id="mixbar" aria-live="polite"></div>
     <div class="cats" id="cats" role="group" aria-label="Filter groups"></div>
     <div class="strip" id="strip" role="group" aria-label="Filters"></div>
@@ -299,7 +301,7 @@ var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
 /* Version stamp. Each new version hides today's fine print and reply again, so changes show right away. */
-var BUILD = "20261205225122";
+var BUILD = "20261205233741";
 /* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
 var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 /* Face filter engine (runs on the phone; nothing is uploaded). */
@@ -2803,7 +2805,8 @@ var TWIN_MOODS = {
 var TW = { mood: (function () { var m = load("dr-twin-mood"); return TWIN_MOODS[m] ? m : "sassy"; })(),
   sprite: null, work: document.createElement("canvas"), marks: null, capturedAt: 0, waitSince: 0, hist: [],
   heard: "", lastChange: 0, final: false, fromIdx: 0, lastLen: 0, busy: false, said: "", reply: "", replyAt: 0, doneAt: 0,
-  face: "neutral", card: null, drawnAt: -1, blinkAt: 0, noMic: false };
+  face: "neutral", card: null, drawnAt: -1, blinkAt: 0, noMic: false,
+  who: (function () { var w = load("dr-twin-who"); return w === "male" ? "male" : "female"; })(), whoManual: false, whoGen: 0 };
 /* the twin's voice: a phone voice, pitched per mood; the mic ignores what it hears while the twin talks */
 var TTS = { ok: typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined", unlocked: false, off: load("dr-twin-voice2") === "off" };
 (function () {
@@ -2878,11 +2881,11 @@ function nvSplit(text) {
   return pieces;
 }
 function nvFetch(text, mood) {
-  var key = mood + "|" + text;
+  var who = TW.who, key = who + "|" + mood + "|" + text;
   if (NV.cache[key]) return NV.cache[key];
   var p = fetch(DADBOT_URL.replace(/\/+$/, "") + "/tts", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ device: deviceId(), mood: mood, text: text })
+    body: JSON.stringify({ device: deviceId(), mood: mood, text: text, who: who })
   }).then(function (r) { if (r.status === 503) NV.server = false; if (!r.ok) throw new Error("voice " + r.status); return r.arrayBuffer(); })
     .then(function (ab) { return new Promise(function (ok, bad) { var d = NV.ctx.decodeAudioData(ab, ok, bad); if (d && d.catch) d.catch(function () {}); }); });
   NV.cache[key] = p; NV.keys.push(key);
@@ -2964,6 +2967,56 @@ function twinHush() {
 function twinTalking(now) {
   if (TW.nv) return TW.nv.started && NV.ctx.currentTime < TW.nv.endT + .05;
   return TW.speaking || (TW.replyAt && now >= TW.replyAt && now < TW.doneAt);
+}
+/* the twin's voice follows who's in the photo: Bella for a girl or woman, Adam (Leo's voice) for a boy or man.
+   A small face model (face-api, about 1.8 MB, loaded only when the twin is used) guesses on the phone itself;
+   nothing is sent anywhere. The guess can be wrong, so the voice button switches it, and that choice sticks
+   until the camera closes. */
+var FAPI = { base: "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/", w: null, n: 0, cb: {} };
+var TWIN_WHO = { female: "Bella", male: "Adam" };
+function fapiLoad() {
+  /* the face model runs in a background worker (it's a 1.3 MB library): loading and guessing never freeze the camera */
+  if (FAPI.w) return FAPI.w;
+  var B = JSON.stringify(FAPI.base);
+  var src = [
+    "importScripts(" + B + " + 'dist/face-api.js');",
+    "var F = self.faceapi;",
+    "F.env.setEnv({ Canvas: OffscreenCanvas, CanvasRenderingContext2D: OffscreenCanvasRenderingContext2D, Image: function () {}, ImageData: ImageData, Video: function () {},",
+    "  createCanvasElement: function () { return new OffscreenCanvas(1, 1); }, createImageElement: function () { return {}; }, fetch: function (u, o) { return fetch(u, o); } });",
+    "var ready = F.tf.setBackend('cpu').then(function () { return F.tf.ready(); }).then(function () { return F.nets.ageGenderNet.loadFromUri(" + B + " + 'model/'); });",
+    "onmessage = function (e) {",
+    "  ready.then(function () {",
+    "    var t = F.tf.browser.fromPixels(e.data.img);",
+    "    return F.nets.ageGenderNet.predictAgeAndGender(t).then(function (r) { t.dispose(); postMessage({ id: e.data.id, gender: r.gender, p: r.genderProbability }); });",
+    "  }).catch(function (err) { postMessage({ id: e.data.id, error: String(err) }); });",
+    "};"].join("\n");
+  try {
+    FAPI.w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    FAPI.w.onmessage = function (e) { var cb = FAPI.cb[e.data.id]; delete FAPI.cb[e.data.id]; if (cb) cb(e.data); };
+    FAPI.w.onerror = function () { var cbs = FAPI.cb; FAPI.cb = {}; Object.keys(cbs).forEach(function (k) { cbs[k]({ error: "worker" }); }); };
+  } catch (e) { FAPI.w = null; }
+  return FAPI.w;
+}
+function twinGuessVoice(face) {
+  var g = ++TW.whoGen, w = fapiLoad();
+  if (!w) return Promise.resolve();
+  return new Promise(function (ok) {
+    var id = ++FAPI.n, done = false;
+    function fin(r) {
+      if (done) return; done = true; ok();
+      if (!r || r.error || g !== TW.whoGen || TW.whoManual) return;
+      TW.whoGuess = { who: r.gender, p: +(+r.p).toFixed(2) };
+      if (r.p >= .75) setTwinWho(r.gender === "male" ? "male" : "female", false);
+    }
+    FAPI.cb[id] = fin;
+    setTimeout(function () { delete FAPI.cb[id]; fin(null); }, 6000);
+    try { w.postMessage({ id: id, img: face.getContext("2d").getImageData(0, 0, face.width, face.height) }); } catch (e) { fin(null); }
+  });
+}
+function setTwinWho(who, manual) {
+  if (manual) TW.whoManual = true;
+  if (TW.who === who) { updateTwinBar(); return; }
+  TW.who = who; store("dr-twin-who", who); updateTwinBar();
 }
 function micPause() {
   /* the mic and the voice never run together: iPhone Safari can hang when both use the audio at once */
@@ -3088,7 +3141,7 @@ function twinSend(text) {
   if (!DADBOT_URL) { done("I need Dad-bot's server to talk. Ask Dad to plug me in.", false); return; }
   fetch(DADBOT_URL.replace(/\/+$/, "") + "/chat", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ device: deviceId(), mode: "alterego", mood: TW.mood, messages: TW.hist, context: { face: TW.face }, voice: nvOn() })
+    body: JSON.stringify({ device: deviceId(), mode: "alterego", mood: TW.mood, messages: TW.hist, context: { face: TW.face, who: TW.who }, voice: nvOn(), who: TW.who })
   }).then(function (res) {
     return res.json().catch(function () { return {}; }).then(function (j) { return { status: res.status, j: j }; });
   }).then(function (o) {
@@ -3103,7 +3156,9 @@ function setTwinMood(m) {
 function updateTwinBar() {
   var bar = $("twinBar"); if (!bar) return;
   var on = camOn && stack.indexOf("alterego") >= 0; bar.hidden = !on; if (!on) return;
-  var spk = $("twinVoice"); spk.hidden = !TTS.ok && !(NV.AC && NV.server); spk.setAttribute("aria-pressed", String(!TTS.off)); spk.setAttribute("aria-label", TTS.off ? "Twin voice is off. Turn it on" : "Twin voice is on. Turn it off");
+  var spk = $("twinVoice"); spk.hidden = !TTS.ok && !(NV.AC && NV.server);
+  var wb = $("twinWho"); wb.hidden = !(NV.server && !TTS.off); wb.textContent = (TW.who === "male" ? "\u2642 " : "\u2640 ") + TWIN_WHO[TW.who];
+  wb.setAttribute("aria-label", "Twin's voice is " + TWIN_WHO[TW.who] + ". Tap to switch"); spk.setAttribute("aria-pressed", String(!TTS.off)); spk.setAttribute("aria-label", TTS.off ? "Twin voice is off. Turn it on" : "Twin voice is on. Turn it off");
   var mic = $("twinMic"); mic.hidden = TW.noMic; $("twinInput").hidden = !TW.noMic; $("twinSendBtn").hidden = !TW.noMic;
   mic.className = "mic" + (TW.listening ? " on" : TW.busy ? " wait" : "");
   mic.lastChild.textContent = TW.listening ? "Listening... tap when done" : TW.busy ? "Thinking..." : TW.speaking ? "Tap to interrupt" : "Tap to talk";
@@ -3121,8 +3176,8 @@ function twinCapture(ctx, lm, w, h, t) {
   ov.forEach(function (p) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); });
   var fw = x1 - x0, fh = y1 - y0; if (fw < 20) return;
   var cw = fw * 1.75, chh = cw * 1.2, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - fh * .1, sx = cx - cw / 2, sy = cy - chh / 2;
-  /* small on purpose: a 180 x 216 photo bends and redraws every frame without slowing the camera */
-  var SW = 180, SH = 216, c = document.createElement("canvas"); c.width = SW; c.height = SH;
+  /* small on purpose: a 200 x 240 photo bends and redraws every frame without slowing the camera */
+  var SW = 200, SH = 240, c = document.createElement("canvas"); c.width = SW; c.height = SH;
   var x = c.getContext("2d"); x.fillStyle = "#d9cfc2"; x.fillRect(0, 0, SW, SH);
   var big = document.createElement("canvas"); big.width = SW * 2; big.height = SH * 2;
   var bx = big.getContext("2d"); bx.fillStyle = "#d9cfc2"; bx.fillRect(0, 0, SW * 2, SH * 2);
@@ -3136,8 +3191,18 @@ function twinCapture(ctx, lm, w, h, t) {
     eyes: [EYE_A, EYE_B].map(function (E) { var p = E.map(S), a = 1e9, b = 1e9, c2 = -1e9, d = -1e9; p.forEach(function (q) { a = Math.min(a, q.x); b = Math.min(b, q.y); c2 = Math.max(c2, q.x); d = Math.max(d, q.y); }); return { x0: a, y0: b, x1: c2, y1: d }; }) };
   TW.marks.e4 = TW.marks.eyes.map(function (e) { return { x: (e.x0 + e.x1) / 2, y: (e.y0 + e.y1) / 2, rx: Math.max(3, (e.x1 - e.x0) / 2 * 1.1), ry: Math.max(2, (e.y1 - e.y0) / 2 * 1.25) }; });
   twinPhotoLook(x, SW, SH);
+  try { TW.mesh = twinMesh(S, SW, SH); } catch (e) { TW.mesh = null; }
   TW.sprite = c; TW.work.width = SW; TW.work.height = SH; TW.capturedAt = t; TW.blinkAt = t + 2500; TW.activeAt = performance.now(); TW.wakeAt = 0;
-  twinSay(TWIN_MOODS[TW.mood].hello, 900);
+  TW.mJ = 0; TW.mS = 1; TW.mB = 0;
+  /* guess the voice from a tight crop of the face, then say hello (at most ~2.5 s later) */
+  var fc = document.createElement("canvas"), side = Math.max(fw, fh) * 1.25; fc.width = fc.height = 160;
+  var fcx = fc.getContext("2d"), fsx = (x0 + x1) / 2 - side / 2, fsy = (y0 + y1) / 2 - side / 2;
+  var gx0 = Math.max(0, fsx), gy0 = Math.max(0, fsy), gx1 = Math.min(ctx.canvas.width, fsx + side), gy1 = Math.min(ctx.canvas.height, fsy + side);
+  if (gx1 > gx0 && gy1 > gy0) fcx.drawImage(ctx.canvas, gx0, gy0, gx1 - gx0, gy1 - gy0, (gx0 - fsx) / side * 160, (gy0 - fsy) / side * 160, (gx1 - gx0) / side * 160, (gy1 - gy0) / side * 160);
+  var said = false, t0 = performance.now();
+  function hello() { if (said || TW.sprite !== c) return; said = true; twinSay(TWIN_MOODS[TW.mood].hello, 0); }
+  setTimeout(hello, 2500);
+  twinGuessVoice(fc).then(function () { setTimeout(hello, Math.max(0, 900 - (performance.now() - t0))); });
 }
 function twinPhotoLook(x, SW, SH) {
   /* a warm, slightly punchy instant-photo look with soft dark corners */
@@ -3245,64 +3310,155 @@ function twinDoodles(c, k, SW, SH, t) {
     c.beginPath(); c.moveTo(SW * .86 + SW * .06 * Math.cos(Math.PI * 1.6), SH * .14 + SW * .06 * Math.sin(Math.PI * 1.6)); c.lineTo(SW * .86 + SW * .07, SH * .1); c.stroke(); c.restore();
   }
 }
-/* the talking head: a small shader bends the photo like a real face (the jaw and chin drop together, the mouth
-   shape follows the letters being said, lids slide down to blink, brows lift on "!" and "?") */
+/* the talking head: the photo is pinned to a mesh of 852 triangles over her face (MediaPipe's own face layout) plus a
+   ring out to the photo's edges. Each frame the mesh bends: the jaw and lower lip drop, the mouth corners follow, the
+   upper lids slide down over the eyes, the brows lift. Every pixel moves exactly once, so nothing ever doubles up;
+   the open mouth (dark, with teeth) is drawn behind the lips and shows through the gap. */
 var TG = null;
 var VISEME = { a: [1, 1.04], o: [.85, .8], u: [.55, .7], e: [.62, 1.12], i: [.46, 1.14], y: [.46, 1.1], m: [0, .98], b: [0, .98], p: [0, .98],
   f: [.14, 1.04], v: [.14, 1.04], w: [.32, .74], l: [.34, 1.02], t: [.3, 1.04], d: [.32, 1.02], n: [.3, 1.02], s: [.18, 1.1], z: [.18, 1.1], c: [.22, 1.06], r: [.36, .9], h: [.5, 1], k: [.34, 1], g: [.36, 1] };
+var TWIN_TRI = [127,34,139,11,0,37,232,231,120,72,37,39,128,121,47,232,121,128,104,69,67,175,171,148,118,50,101,73,39,40,9,151,108,48,115,131,194,204,211,74,40,185,80,42,183,40,92,186,230,229,118,202,212,214,83,18,17,76,61,146,160,29,30,56,157,173,106,204,194,135,214,192,203,165,98,21,71,68,51,45,4,144,24,23,77,146,91,205,50,187,201,200,18,91,106,182,90,91,181,85,84,17,206,203,36,148,171,140,92,40,39,193,189,244,159,158,28,247,246,161,236,3,196,54,68,104,193,168,8,117,228,31,189,193,55,98,97,99,126,47,100,166,79,218,155,154,26,209,49,131,135,136,150,47,126,217,223,52,53,45,51,134,211,170,140,67,69,108,43,106,91,230,119,120,226,130,247,63,53,52,238,20,242,46,70,156,78,62,96,46,53,63,143,34,227,123,117,111,44,125,19,236,134,51,216,206,205,154,153,22,39,37,167,200,201,208,36,142,100,57,212,202,20,60,99,28,158,157,35,226,113,160,159,27,204,202,210,113,225,46,43,202,204,62,76,77,137,123,116,41,38,72,203,129,142,64,98,240,49,102,64,41,73,74,212,216,207,42,74,184,169,170,211,170,149,176,105,66,69,122,6,168,123,147,187,96,77,90,65,55,107,89,90,180,101,100,120,63,105,104,93,137,227,15,86,85,129,102,49,14,87,86,55,8,9,100,47,121,145,23,22,88,89,179,6,122,196,88,95,96,138,172,136,215,58,172,115,48,219,42,80,81,195,3,51,43,146,61,171,175,199,81,82,38,53,46,225,144,163,110,52,65,66,229,228,117,34,127,234,107,108,69,109,108,151,48,64,235,62,78,191,129,209,126,111,35,143,117,123,50,222,65,52,19,125,141,221,55,65,3,195,197,25,7,33,220,237,44,70,71,139,122,193,245,247,130,33,71,21,162,170,169,150,188,174,196,216,186,92,2,97,167,141,125,241,164,167,37,72,38,12,38,82,13,63,68,71,226,35,111,101,50,205,206,92,165,209,198,217,165,167,97,220,115,218,133,112,243,239,238,241,214,135,169,190,173,133,171,208,32,125,44,237,86,87,178,85,86,179,84,85,180,83,84,181,201,83,182,137,93,132,76,62,183,61,76,184,57,61,185,212,57,186,214,207,187,34,143,156,79,239,237,123,137,177,44,1,4,201,194,32,64,102,129,213,215,138,59,166,219,242,99,97,2,94,141,75,59,235,24,110,228,25,130,226,23,24,229,22,23,230,26,22,231,112,26,232,189,190,243,221,56,190,28,56,221,27,28,222,29,27,223,30,29,224,247,30,225,238,79,20,166,59,75,60,75,240,147,177,215,20,79,166,187,147,213,112,233,244,233,128,245,128,114,188,114,217,174,131,115,220,217,198,236,198,131,134,177,132,58,143,35,124,110,163,7,228,110,25,356,389,368,11,302,267,452,350,349,302,303,269,357,343,277,452,453,357,333,332,297,175,152,377,347,348,330,303,304,270,9,336,337,278,279,360,418,262,431,304,408,409,310,415,407,270,409,410,450,348,347,422,430,434,313,314,17,306,307,375,387,388,260,286,414,398,335,406,418,364,367,416,423,358,327,251,284,298,281,5,4,373,374,253,307,320,321,425,427,411,421,313,18,321,405,406,320,404,405,315,16,17,426,425,266,377,400,369,322,391,269,417,465,464,386,257,258,466,260,388,456,399,419,284,332,333,417,285,8,346,340,261,413,441,285,327,460,328,355,371,329,392,439,438,382,341,256,429,420,360,364,394,379,277,343,437,443,444,283,275,440,363,431,262,369,297,338,337,273,375,321,450,451,349,446,342,467,293,334,282,458,461,462,276,353,383,308,324,325,276,300,293,372,345,447,352,345,340,274,1,19,456,248,281,436,427,425,381,256,252,269,391,393,200,199,428,266,330,329,287,273,422,250,462,328,258,286,384,265,353,342,387,259,257,424,431,430,342,353,276,273,335,424,292,325,307,366,447,345,271,303,302,423,266,371,294,455,460,279,278,294,271,272,304,432,434,427,272,407,408,394,430,431,395,369,400,334,333,299,351,417,168,352,280,411,325,319,320,295,296,336,319,403,404,330,348,349,293,298,333,323,454,447,15,16,315,358,429,279,14,15,316,285,336,9,329,349,350,374,380,252,318,402,403,6,197,419,318,319,325,367,364,365,435,367,397,344,438,439,272,271,311,195,5,281,273,287,291,396,428,199,311,271,268,283,444,445,373,254,339,282,334,296,449,347,346,264,447,454,336,296,299,338,10,151,278,439,455,292,407,415,358,371,355,340,345,372,346,347,280,442,443,282,19,94,370,441,442,295,248,419,197,263,255,359,440,275,274,300,383,368,351,412,465,263,467,466,301,368,389,395,378,379,412,351,419,436,426,322,2,164,393,370,462,461,164,0,267,302,11,12,268,12,13,293,300,301,446,261,340,330,266,425,426,423,391,429,355,437,391,327,326,440,457,438,341,382,362,459,457,461,434,430,394,414,463,362,396,369,262,354,461,457,316,403,402,315,404,403,314,405,404,313,406,405,421,418,406,366,401,361,306,408,407,291,409,408,287,410,409,432,436,410,434,416,411,264,368,383,309,438,457,352,376,401,274,275,4,421,428,262,294,327,358,433,416,367,289,455,439,462,370,326,2,326,370,305,460,455,254,449,448,255,261,446,253,450,449,252,451,450,256,452,451,341,453,452,413,464,463,441,413,414,258,442,441,257,443,442,259,444,443,260,445,444,467,342,445,459,458,250,289,392,290,290,328,460,376,433,435,250,290,392,411,416,433,341,463,464,453,464,465,357,465,412,343,412,399,360,363,440,437,399,456,420,456,363,401,435,288,372,383,353,339,255,249,448,261,255,133,243,190,133,155,112,33,246,247,33,130,25,398,384,286,362,398,414,362,463,341,263,359,467,263,249,255,466,467,260,75,60,166,238,239,79,162,127,139,72,11,37,121,232,120,73,72,39,114,128,47,233,232,128,103,104,67,152,175,148,119,118,101,74,73,40,107,9,108,49,48,131,32,194,211,184,74,185,191,80,183,185,40,186,119,230,118,210,202,214,84,83,17,77,76,146,161,160,30,190,56,173,182,106,194,138,135,192,129,203,98,54,21,68,5,51,4,145,144,23,90,77,91,207,205,187,83,201,18,181,91,182,180,90,181,16,85,17,205,206,36,176,148,140,165,92,39,245,193,244,27,159,28,30,247,161,174,236,196,103,54,104,55,193,8,111,117,31,221,189,55,240,98,99,142,126,100,219,166,218,112,155,26,198,209,131,169,135,150,114,47,217,224,223,53,220,45,134,32,211,140,109,67,108,146,43,91,231,230,120,113,226,247,105,63,52,241,238,242,124,46,156,95,78,96,70,46,63,116,143,227,116,123,111,1,44,19,3,236,51,207,216,205,26,154,22,165,39,167,199,200,208,101,36,100,43,57,202,242,20,99,56,28,157,124,35,113,29,160,27,211,204,210,124,113,46,106,43,204,96,62,77,227,137,116,73,41,72,36,203,142,235,64,240,48,49,64,42,41,74,214,212,207,183,42,184,210,169,211,140,170,176,104,105,69,193,122,168,50,123,187,89,96,90,66,65,107,179,89,180,119,101,120,68,63,104,234,93,227,16,15,85,209,129,49,15,14,86,107,55,9,120,100,121,153,145,22,178,88,179,197,6,196,89,88,96,135,138,136,138,215,172,218,115,219,41,42,81,5,195,51,57,43,61,208,171,199,41,81,38,224,53,225,24,144,110,105,52,66,118,229,117,227,34,234,66,107,69,10,109,151,219,48,235,183,62,191,142,129,126,116,111,143,118,117,50,223,222,52,94,19,141,222,221,65,196,3,197,45,220,44,156,70,139,188,122,245,139,71,162,149,170,150,122,188,196,206,216,92,164,2,167,242,141,241,0,164,37,11,72,12,12,38,13,70,63,71,31,226,111,36,101,205,203,206,165,126,209,217,98,165,97,237,220,218,237,239,241,210,214,169,140,171,32,241,125,237,179,86,178,180,85,179,181,84,180,182,83,181,194,201,182,177,137,132,184,76,183,185,61,184,186,57,185,216,212,186,192,214,187,139,34,156,218,79,237,147,123,177,45,44,4,208,201,32,98,64,129,192,213,138,235,59,219,141,242,97,97,2,141,240,75,235,229,24,228,31,25,226,230,23,229,231,22,230,232,26,231,233,112,232,244,189,243,189,221,190,222,28,221,223,27,222,224,29,223,225,30,224,113,247,225,99,60,240,213,147,215,60,20,166,192,187,213,243,112,244,244,233,245,245,128,188,188,114,174,134,131,220,174,217,236,236,198,134,215,177,58,156,143,124,25,110,7,31,228,25,264,356,368,0,11,267,451,452,349,267,302,269,350,357,277,350,452,357,299,333,297,396,175,377,280,347,330,269,303,270,151,9,337,344,278,360,424,418,431,270,304,409,272,310,407,322,270,410,449,450,347,432,422,434,18,313,17,291,306,375,259,387,260,424,335,418,434,364,416,391,423,327,301,251,298,275,281,4,254,373,253,375,307,321,280,425,411,200,421,18,335,321,406,321,320,405,314,315,17,423,426,266,396,377,369,270,322,269,413,417,464,385,386,258,248,456,419,298,284,333,168,417,8,448,346,261,417,413,285,326,327,328,277,355,329,309,392,438,381,382,256,279,429,360,365,364,379,355,277,437,282,443,283,281,275,363,395,431,369,299,297,337,335,273,321,348,450,349,359,446,467,283,293,282,250,458,462,300,276,383,292,308,325,283,276,293,264,372,447,346,352,340,354,274,19,363,456,281,426,436,425,380,381,252,267,269,393,421,200,428,371,266,329,432,287,422,290,250,328,385,258,384,446,265,342,386,387,257,422,424,430,445,342,276,422,273,424,306,292,307,352,366,345,268,271,302,358,423,371,327,294,460,331,279,294,303,271,304,436,432,427,304,272,408,395,394,431,378,395,400,296,334,299,6,351,168,376,352,411,307,325,320,285,295,336,320,319,404,329,330,349,334,293,333,366,323,447,316,15,315,331,358,279,317,14,316,8,285,9,277,329,350,253,374,252,319,318,403,351,6,419,324,318,325,397,367,365,288,435,397,278,344,439,310,272,311,248,195,281,375,273,291,175,396,199,312,311,268,276,283,445,390,373,339,295,282,296,448,449,346,356,264,454,337,336,299,337,338,151,294,278,455,308,292,415,429,358,355,265,340,372,352,346,280,295,442,282,354,19,370,285,441,295,195,248,197,457,440,274,301,300,368,417,351,465,251,301,389,394,395,379,399,412,419,410,436,322,326,2,393,354,370,461,393,164,267,268,302,12,312,268,13,298,293,301,265,446,340,280,330,425,322,426,391,420,429,437,393,391,326,344,440,438,458,459,461,364,434,394,428,396,262,274,354,457,317,316,402,316,315,403,315,314,404,314,313,405,313,421,406,323,366,361,292,306,407,306,291,408,291,287,409,287,432,410,427,434,411,372,264,383,459,309,457,366,352,401,1,274,4,418,421,262,331,294,358,435,433,367,392,289,439,328,462,326,94,2,370,289,305,455,339,254,448,359,255,446,254,253,449,253,252,450,252,256,451,256,341,452,414,413,463,286,441,414,286,258,441,258,257,442,257,259,443,259,260,444,260,467,445,309,459,250,305,289,290,305,290,460,401,376,435,309,250,392,376,411,433,453,341,464,357,453,465,343,357,412,437,343,399,344,360,440,420,437,456,360,420,363,361,401,288,265,372,353,390,339,249,339,448,255];
+var TM = { upIn: [191, 80, 81, 82, 13, 312, 311, 310, 415], loIn: [95, 88, 178, 87, 14, 317, 402, 318, 324], upOut: [185, 40, 39, 37, 0, 267, 269, 270, 409],
+  loOut: [146, 91, 181, 84, 17, 314, 405, 321, 375], corners: [61, 291, 78, 308],
+  hole: [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95],
+  eyes: [{ lo: [33, 7, 163, 144, 145, 153, 154, 155, 133], up: [246, 161, 160, 159, 158, 157, 173], up1: [247, 30, 29, 27, 28, 56, 190], up2: [113, 225, 224, 223, 222, 221, 189] },
+         { lo: [263, 249, 390, 373, 374, 380, 381, 382, 362], up: [466, 388, 387, 386, 385, 384, 398], up1: [467, 260, 259, 257, 258, 286, 414], up2: [342, 445, 444, 443, 442, 441, 413] }],
+  browUp: [156, 70, 63, 105, 66, 107, 55, 193, 383, 300, 293, 334, 296, 336, 285, 417], browLo: [35, 124, 46, 53, 52, 65, 265, 353, 276, 283, 282, 295],
+  forehead: [151, 9, 108, 337, 69, 299, 104, 333, 67, 297, 109, 338, 10, 103, 332] };
+function delaunay(P) {
+  /* Bowyer-Watson; P = [[x, y], ...] -> [[i, j, k], ...] */
+  var n = P.length, minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9, i;
+  P.forEach(function (q) { minX = Math.min(minX, q[0]); minY = Math.min(minY, q[1]); maxX = Math.max(maxX, q[0]); maxY = Math.max(maxY, q[1]); });
+  var d = Math.max(maxX - minX, maxY - minY) * 20, cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  var Q = P.concat([[cx - d, cy - d], [cx + d, cy - d], [cx, cy + d]]);
+  function circ(a, b, c) {
+    var ax = Q[a][0], ay = Q[a][1], bx = Q[b][0], by = Q[b][1], qx = Q[c][0], qy = Q[c][1], D = 2 * (ax * (by - qy) + bx * (qy - ay) + qx * (ay - by)) || 1e-9;
+    var ux = ((ax * ax + ay * ay) * (by - qy) + (bx * bx + by * by) * (qy - ay) + (qx * qx + qy * qy) * (ay - by)) / D;
+    var uy = ((ax * ax + ay * ay) * (qx - bx) + (bx * bx + by * by) * (ax - qx) + (qx * qx + qy * qy) * (bx - ax)) / D;
+    return [a, b, c, ux, uy, (ax - ux) * (ax - ux) + (ay - uy) * (ay - uy)];
+  }
+  var T = [circ(n, n + 1, n + 2)];
+  for (i = 0; i < n; i++) {
+    var x = Q[i][0], y = Q[i][1], bad = [], keep = [], edges = {};
+    T.forEach(function (t) { ((x - t[3]) * (x - t[3]) + (y - t[4]) * (y - t[4]) < t[5]) ? bad.push(t) : keep.push(t); });
+    bad.forEach(function (t) { [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]].forEach(function (e) { var k = Math.min(e[0], e[1]) + "," + Math.max(e[0], e[1]); edges[k] = edges[k] ? null : e; }); });
+    Object.keys(edges).forEach(function (k) { if (edges[k]) keep.push(circ(edges[k][0], edges[k][1], i)); });
+    T = keep;
+  }
+  return T.filter(function (t) { return t[0] < n && t[1] < n && t[2] < n; }).map(function (t) { return [t[0], t[1], t[2]]; });
+}
+function inPoly(x, y, poly) {
+  for (var c = false, i = 0, j = poly.length - 1; i < poly.length; j = i++)
+    if (((poly[i][1] > y) !== (poly[j][1] > y)) && (x < (poly[j][0] - poly[i][0]) * (y - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0])) c = !c;
+  return c;
+}
+function twinMesh(S, SW, SH) {
+  /* the mesh for one photo: base positions, texture coords, triangles, and how far each point moves per unit of
+     jaw, eyelid, brow and mouth width */
+  var V = [], i, k;
+  for (i = 0; i < 468; i++) { var q = S(i); V.push([q.x, q.y]); }
+  var irisOk = true; try { var ia = S(468), ib = S(473); if (!isFinite(ia.x) || !isFinite(ib.x)) irisOk = false; else { V.push([ia.x, ia.y]); V.push([ib.x, ib.y]); } } catch (e) { irisOk = false; }
+  var tri = [];
+  for (i = 0; i < TWIN_TRI.length; i += 3) tri.push([TWIN_TRI[i], TWIN_TRI[i + 1], TWIN_TRI[i + 2]]);
+  /* fill the eyes: a fan from the iris centre (or the eye's middle) */
+  var eyeC = TM.eyes.map(function (E) {
+    var loop = E.lo.concat(E.up.slice().reverse()), cx = 0, cy = 0;
+    loop.forEach(function (j) { cx += V[j][0]; cy += V[j][1]; }); cx /= loop.length; cy /= loop.length;
+    var c = -1;
+    if (irisOk) { var da = Math.hypot(V[468][0] - cx, V[468][1] - cy), db = Math.hypot(V[469][0] - cx, V[469][1] - cy); c = da < db ? 468 : 469; if (Math.min(da, db) > 12) c = -1; }
+    if (c < 0 || TM.eyeUsed === c) { V.push([cx, cy]); c = V.length - 1; }
+    TM.eyeUsed = c;
+    for (var j = 0; j < loop.length; j++) tri.push([c, loop[j], loop[(j + 1) % loop.length]]);
+    return c;
+  });
+  TM.eyeUsed = null;
+  /* the ring around the face out to the photo's edges */
+  var ov = OVAL.map(function (j) { return V[j]; }), fx = 0, fy = 0;
+  ov.forEach(function (q) { fx += q[0]; fy += q[1]; }); fx /= ov.length; fy /= ov.length;
+  var outer = OVAL.slice(), fixed = {};
+  function add(x, y, isFixed) {
+    x = Math.max(0, Math.min(SW, x)); y = Math.max(0, Math.min(SH, y));
+    for (var j = 468; j < V.length; j++) if (Math.abs(V[j][0] - x) < 2 && Math.abs(V[j][1] - y) < 2) return;
+    V.push([x, y]); outer.push(V.length - 1); if (isFixed) fixed[V.length - 1] = 1;
+  }
+  ov.forEach(function (q, j) { if (j % 2 === 0) add(fx + (q[0] - fx) * 1.22, fy + (q[1] - fy) * 1.22, false); });
+  for (k = 0; k <= 6; k++) { add(SW * k / 6, 0, true); add(SW * k / 6, SH, true); }
+  for (k = 1; k < 6; k++) { add(0, SH * k / 6, true); add(SW, SH * k / 6, true); }
+  delaunay(outer.map(function (j) { return V[j]; })).forEach(function (t) {
+    var a = outer[t[0]], b = outer[t[1]], c = outer[t[2]], mx = (V[a][0] + V[b][0] + V[c][0]) / 3, my = (V[a][1] + V[b][1] + V[c][1]) / 3;
+    if (!inPoly(mx, my, ov)) tri.push([a, b, c]);
+  });
+  /* how each point moves */
+  var N = V.length, cJ = new Float32Array(N), cL = new Float32Array(N), cB = new Float32Array(N), cS = new Float32Array(N);
+  var Mx = (V[13][0] + V[14][0]) / 2, My = (V[13][1] + V[14][1]) / 2, mwo = Math.hypot(V[61][0] - V[291][0], V[61][1] - V[291][1]) / 2,
+    mwi = Math.max(2, Math.hypot(V[78][0] - V[308][0], V[78][1] - V[308][1]) / 2), Cy = V[152][1], jw = Math.abs(V[172][0] - V[397][0]) / 2;
+  var kind = {};
+  TM.upIn.concat(TM.upOut).forEach(function (j) { kind[j] = "up"; });
+  TM.loIn.concat(TM.loOut).forEach(function (j) { kind[j] = "low"; });
+  TM.corners.forEach(function (j) { kind[j] = "corner"; });
+  for (i = 0; i < N; i++) {
+    if (fixed[i]) continue;
+    var x = V[i][0], y = V[i][1], dx = x - Mx, ax = Math.abs(dx), hx = 1 - sstep(jw * .6, jw * 1.25, ax), u = dx / (mwi * 1.08), shape = Math.max(0, 1 - u * u), kd = kind[i];
+    if (kd === "corner") cJ[i] = .45;
+    else if (kd === "low" || (kd !== "up" && y >= My)) {
+      var t = Math.max(0, (y - My) / Math.max(4, Cy - My)), near = ax <= mwi ? .5 + .5 * shape : .5 * (1 - sstep(mwi, mwi * 1.9, ax));
+      cJ[i] = (near + (.95 - near) * sstep(0, .6, t)) * (1 - .65 * sstep(1, 1.7, t)) * hx;
+    } else cJ[i] = -.12 * shape * (1 - sstep(mwo * .15, mwo * .75, My - y));
+    cS[i] = dx * (1 - sstep(mwo * .9, mwo * 1.9, Math.hypot(dx, y - My)));
+  }
+  TM.eyes.forEach(function (E, ei) {
+    var dsum = 0;
+    E.up.forEach(function (j, m) { var d = Math.max(0, V[E.lo[m + 1]][1] - V[j][1]); dsum += d; cL[j] = d * .94; cL[E.up1[m]] = d * .55; cL[E.up2[m]] = d * .2; });
+    var dav = dsum / E.up.length;
+    E.lo.forEach(function (j) { cL[j] = -.08 * dav; });
+    var c = eyeC[ei], lowMid = (V[E.lo[3]][1] + V[E.lo[4]][1] + V[E.lo[5]][1]) / 3; cL[c] = Math.max(0, lowMid - V[c][1]) * .92;
+  });
+  TM.browUp.forEach(function (j) { cB[j] = -1; }); TM.browLo.forEach(function (j) { cB[j] = -.85; });
+  TM.eyes.forEach(function (E) { E.up2.forEach(function (j) { cB[j] += -.45; }); E.up1.forEach(function (j) { cB[j] += -.15; }); });
+  TM.forehead.forEach(function (j) { cB[j] = Math.min(cB[j], -.3); });
+  var base = new Float32Array(N * 2), uv = new Float32Array(N * 2);
+  for (i = 0; i < N; i++) { base[i * 2] = V[i][0]; base[i * 2 + 1] = V[i][1]; uv[i * 2] = V[i][0] / SW; uv[i * 2 + 1] = V[i][1] / SH; }
+  var idx = new Uint16Array(tri.length * 3); tri.forEach(function (t, j) { idx[j * 3] = t[0]; idx[j * 3 + 1] = t[1]; idx[j * 3 + 2] = t[2]; });
+  return { N: N, base: base, uv: uv, idx: idx, cJ: cJ, cL: cL, cB: cB, cS: cS, pos: new Float32Array(N * 2), mouth: new Float32Array((TM.hole.length + 1) * 2),
+    Mx: Mx, mwo: mwo, mwi: mwi, eyeUp: TM.eyes.map(function (E) { return [E.lo[0]].concat(E.up, [E.lo[8]]); }), uploaded: null };
+}
 function twinGL() {
   if (TG !== null) return TG;
   try {
-    var c = document.createElement("canvas"), gl = c.getContext("webgl", { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false });
+    var c = document.createElement("canvas"), gl = c.getContext("webgl", { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: true });
     if (!gl) { TG = false; return TG; }
     var hp = gl.getShaderPrecisionFormat && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT), prec = hp && hp.precision > 0 ? "highp" : "mediump";
-    var vs = "attribute vec2 p; varying vec2 uv; void main(){ uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }";
+    var vs = "attribute vec2 p; attribute vec2 t; uniform vec2 res; varying vec2 uv; varying vec2 px; void main() { uv = t; px = p; gl_Position = vec4(p.x / res.x * 2.0 - 1.0, 1.0 - p.y / res.y * 2.0, 0.0, 1.0); }";
     var fs = [
       "precision " + prec + " float;",
-      "varying vec2 uv; uniform sampler2D img; uniform vec2 res, M, chin; uniform float mw, J, spread, jw, blink, brow; uniform vec4 eA, eB;",
-      "float ell(vec2 p, vec4 e) { return length((p - e.xy) / e.zw); }",
+      "varying vec2 uv; varying vec2 px; uniform sampler2D img; uniform float mode, top, bot, mx, hw, mw;",
       "void main() {",
-      "  vec2 p = vec2(uv.x * res.x, (1.0 - uv.y) * res.y), q = p; float dx = abs(p.x - M.x);",
-      "  float below = smoothstep(M.y - mw * 0.12, M.y + mw * 0.3, p.y);",
-      "  float fade = 1.0 - smoothstep(chin.y, chin.y + (chin.y - M.y) * 0.55, p.y - J * 0.5);",
-      "  float side = 1.0 - smoothstep(jw * 0.5, jw * 1.05, dx);",
-      "  q.y -= J * below * fade * side;",
-      "  float upper = (1.0 - below) * (1.0 - smoothstep(0.0, mw * 0.8, M.y - p.y)) * (1.0 - smoothstep(mw * 0.7, mw * 1.5, dx));",
-      "  q.y += J * 0.1 * upper;",
-      "  float band = (1.0 - smoothstep(mw * 0.5, mw * 1.3, abs(p.y - (M.y + J * 0.45)))) * (1.0 - smoothstep(mw * 1.05, mw * 1.8, dx));",
-      "  q.x = mix(q.x, M.x + (q.x - M.x) / spread, band);",
-      "  float la = 1.0 - smoothstep(0.75, 1.25, ell(p, eA)), lb = 1.0 - smoothstep(0.75, 1.25, ell(p, eB));",
-      "  q.y -= blink * (eA.w * 1.6 * la + eB.w * 1.6 * lb);",
-      "  float ba = 1.0 - smoothstep(0.6, 1.4, length((p - vec2(eA.x, eA.y - eA.w * 2.6)) / vec2(eA.z * 1.5, eA.w * 2.4)));",
-      "  float bb = 1.0 - smoothstep(0.6, 1.4, length((p - vec2(eB.x, eB.y - eB.w * 2.6)) / vec2(eB.z * 1.5, eB.w * 2.4)));",
-      "  q.y += brow * (ba + bb);",
-      "  vec4 c = texture2D(img, clamp(q / res, 0.0, 1.0));",
-      "  vec2 mc = vec2(M.x, M.y + J * 0.45), r = vec2(mw * 0.8 * spread, max(mw * 0.024, J * 0.5));",
-      "  float e = length((p - mc) / r), open = smoothstep(mw * 0.024, mw * 0.1, J), yy = (p.y - mc.y) / r.y;",
-      "  float cav = (1.0 - smoothstep(0.6, 1.0, e)) * open * 0.94;",
-      "  vec3 dark = mix(vec3(0.16, 0.05, 0.06), vec3(0.5, 0.2, 0.22), smoothstep(0.1, 0.95, yy));",
-      "  dark = mix(dark, vec3(0.93, 0.9, 0.86), (1.0 - smoothstep(-0.95, -0.55, yy)) * smoothstep(mw * 0.12, mw * 0.28, J) * 0.85);",
-      "  c.rgb = mix(c.rgb, dark, cav);",
-      "  c.rgb *= 1.0 - 0.22 * open * (1.0 - smoothstep(0.0, 0.2, abs(e - 0.96)));",
-      "  gl_FragColor = vec4(c.rgb, 1.0);",
+      "  if (mode < 0.5) { gl_FragColor = vec4(texture2D(img, uv).rgb, 1.0); return; }",
+      "  float h = max(1.0, bot - top), f = clamp((px.y - top) / h, 0.0, 1.0), ax = clamp(abs(px.x - mx) / max(1.0, hw), 0.0, 1.0);",
+      "  vec3 c = mix(vec3(0.11, 0.03, 0.05), vec3(0.5, 0.19, 0.22), smoothstep(0.5, 1.0, f) * (1.0 - 0.6 * ax));",
+      "  float teeth = (1.0 - smoothstep(0.1, 0.32, f)) * smoothstep(mw * 0.2, mw * 0.4, h) * (1.0 - smoothstep(0.5, 0.92, ax));",
+      "  c = mix(c, vec3(0.93, 0.9, 0.86), teeth * 0.92);",
+      "  c *= 1.0 - 0.4 * smoothstep(0.55, 1.0, ax);",
+      "  gl_FragColor = vec4(c, 1.0);",
       "}"].join("\n");
     function sh(type, src) { var o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
     var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error("link");
     gl.useProgram(pr);
-    var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    var loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    var U = {}; ["img", "res", "M", "chin", "mw", "J", "spread", "jw", "blink", "brow", "eA", "eB"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
-    TG = { c: c, gl: gl, U: U, src: null };
+    var U = {}; ["img", "res", "mode", "top", "bot", "mx", "hw", "mw"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
+    var mouthIdx = []; for (var j = 0; j < TM.hole.length; j++) mouthIdx.push(TM.hole.length, j, (j + 1) % TM.hole.length);
+    TG = { c: c, gl: gl, U: U, src: null, aP: gl.getAttribLocation(pr, "p"), aT: gl.getAttribLocation(pr, "t"),
+      pos: gl.createBuffer(), uv: gl.createBuffer(), idx: gl.createBuffer(), mPos: gl.createBuffer(), mIdx: gl.createBuffer(), mesh: null };
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, TG.mIdx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(mouthIdx), gl.STATIC_DRAW);
   } catch (e) { TG = false; }
   return TG;
 }
 function twinFrame(t) {
-  var s = TW.sprite, k = TW.marks, SW = s.width, SH = s.height, now = performance.now(), G = twinGL();
-  if (!G || !k.chin) { twinFrame2D(t); twinDoodles(TW.work.getContext("2d"), k, SW, SH, t); return; }
+  var s = TW.sprite, k = TW.marks, SW = s.width, SH = s.height, now = performance.now(), G = twinGL(), Me = TW.mesh;
+  if (!G || !Me) { twinFrame2D(t); twinDoodles(TW.work.getContext("2d"), k, SW, SH, t); return; }
   var talk = twinTalking(now), tgt = [0, 1], br = 0, lvl = -1, I = TW.I || IDLE0;
   if (!talk) { tgt = [I.jaw, I.spread]; br = I.brow; }
   if (talk && TW.reply) {
@@ -3310,33 +3466,60 @@ function twinFrame(t) {
     var ch = (TW.reply.charAt(Math.max(0, Math.min(idx, TW.reply.length - 1))) || " ").toLowerCase();
     tgt = VISEME[ch] || (/[a-zà-ÿ]/.test(ch) ? [.3, 1] : [.05, 1]);
     if (/[!?]/.test(TW.reply.slice(Math.max(0, idx - 2), idx + 10))) br = 1;
-    if (TW.nv) {
-      lvl = nvLevel();
-      var open = Math.min(1.1, Math.max(0, (lvl - .1) / .62));
-      tgt = [open * (.38 + .75 * tgt[0]) * (tgt[0] === 0 ? .3 : 1), tgt[1]];
-    }
   }
+  /* smooth, frame-rate independent easing toward the targets */
+  var dt = Math.min(.1, Math.max(.004, (now - (TW.lastF || now - 16)) / 1000)); TW.lastF = now;
+  function ease(cur, goal, rate) { return cur + (goal - cur) * (1 - Math.exp(-rate * dt)); }
+  if (talk && TW.reply && TW.nv) {
+    lvl = nvLevel(); TW.lvlS = ease(TW.lvlS || 0, lvl, lvl > (TW.lvlS || 0) ? 34 : 20);
+    var open = Math.min(1.1, Math.max(0, (TW.lvlS - .1) / .6));
+    tgt = [open * (.38 + .75 * tgt[0]) * (tgt[0] === 0 ? .3 : 1), tgt[1]];
+  } else TW.lvlS = 0;
   var jig = talk && lvl < 0 ? .07 * Math.sin(now * .037) + .04 * Math.sin(now * .071) : 0, goal = Math.max(0, tgt[0] + jig);
-  TW.mJ = (TW.mJ || 0) + (goal - (TW.mJ || 0)) * (lvl >= 0 ? (goal > (TW.mJ || 0) ? .6 : .4) : talk ? .38 : .3);
-  TW.mS = (TW.mS || 1) + (tgt[1] - (TW.mS || 1)) * .3;
-  TW.mB = (TW.mB || 0) + (br - (TW.mB || 0)) * (talk ? .12 : .3);
+  TW.mJ = ease(TW.mJ || 0, goal, lvl >= 0 ? (goal > (TW.mJ || 0) ? 20 : 15) : talk ? 18 : 12);
+  TW.mS = ease(TW.mS || 1, tgt[1], 16);
+  TW.mB = ease(TW.mB || 0, br, talk ? 7 : 16);
   if (t > TW.blinkAt + 180) TW.blinkAt = t + 2200 + Math.random() * 3200;
   var bl = t > TW.blinkAt && I.lids < .3 ? Math.max(0, 1 - Math.abs(t - TW.blinkAt - 90) / 90) : 0;
   bl = Math.max(bl, I.lids);
+  /* bend the mesh */
+  var J = TW.mJ * Me.mwo * .55, sp = TW.mS - 1, bp = TW.mB * SH * .016, N = Me.N, B = Me.base, P = Me.pos, i;
+  for (i = 0; i < N; i++) { P[i * 2] = B[i * 2] + sp * Me.cS[i]; P[i * 2 + 1] = B[i * 2 + 1] + J * Me.cJ[i] + bl * Me.cL[i] + bp * Me.cB[i]; }
+  var H = TM.hole, mxs = 0, mys = 0;
+  for (i = 0; i < H.length; i++) { Me.mouth[i * 2] = P[H[i] * 2]; Me.mouth[i * 2 + 1] = P[H[i] * 2 + 1]; mxs += Me.mouth[i * 2]; mys += Me.mouth[i * 2 + 1]; }
+  Me.mouth[H.length * 2] = mxs / H.length; Me.mouth[H.length * 2 + 1] = mys / H.length;
   var gl = G.gl, U = G.U;
   if (G.c.width !== SW || G.c.height !== SH) { G.c.width = SW; G.c.height = SH; }
   gl.viewport(0, 0, SW, SH);
   if (G.src !== s) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, s); G.src = s; }
-  var mw = Math.hypot(k.mr.x - k.ml.x, k.mr.y - k.ml.y) / 2;
+  if (G.mesh !== Me) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, G.uv); gl.bufferData(gl.ARRAY_BUFFER, Me.uv, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G.pos); gl.bufferData(gl.ARRAY_BUFFER, P.byteLength, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G.mPos); gl.bufferData(gl.ARRAY_BUFFER, Me.mouth.byteLength, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.idx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Me.idx, gl.STATIC_DRAW);
+    G.mesh = Me;
+  }
+  gl.clearColor(.85, .81, .76, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.uniform1i(U.img, 0); gl.uniform2f(U.res, SW, SH);
-  gl.uniform2f(U.M, (k.ml.x + k.mr.x) / 2, (k.mt.y + k.mb.y) / 2); gl.uniform1f(U.mw, mw);
-  gl.uniform1f(U.J, TW.mJ * mw * .62); gl.uniform1f(U.spread, TW.mS);
-  gl.uniform2f(U.chin, k.chin.x, k.chin.y); gl.uniform1f(U.jw, k.jw);
-  gl.uniform4f(U.eA, k.e4[0].x, k.e4[0].y, k.e4[0].rx, k.e4[0].ry); gl.uniform4f(U.eB, k.e4[1].x, k.e4[1].y, k.e4[1].rx, k.e4[1].ry);
-  gl.uniform1f(U.blink, bl); gl.uniform1f(U.brow, TW.mB * SH * .012);
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  var top = P[13 * 2 + 1], bot = P[14 * 2 + 1];
+  if (bot - top > .4) {
+    gl.uniform1f(U.mode, 1); gl.uniform1f(U.top, top); gl.uniform1f(U.bot, bot); gl.uniform1f(U.mx, Me.mouth[H.length * 2]); gl.uniform1f(U.hw, Me.mwi); gl.uniform1f(U.mw, Me.mwo);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G.mPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Me.mouth);
+    gl.enableVertexAttribArray(G.aP); gl.vertexAttribPointer(G.aP, 2, gl.FLOAT, false, 0, 0);
+    gl.disableVertexAttribArray(G.aT); gl.vertexAttrib2f(G.aT, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.mIdx); gl.drawElements(gl.TRIANGLES, H.length * 3, gl.UNSIGNED_SHORT, 0);
+  }
+  gl.uniform1f(U.mode, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.pos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, P);
+  gl.enableVertexAttribArray(G.aP); gl.vertexAttribPointer(G.aP, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.uv); gl.enableVertexAttribArray(G.aT); gl.vertexAttribPointer(G.aT, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.idx); gl.drawElements(gl.TRIANGLES, Me.idx.length, gl.UNSIGNED_SHORT, 0);
   var c = TW.work.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, SW, SH); c.drawImage(G.c, 0, 0);
-  if (bl > .85) k.eyes.forEach(function (e) { c.strokeStyle = "rgba(62,40,34,.6)"; c.lineWidth = Math.max(1, SW / 200); c.beginPath(); c.moveTo(e.x0, (e.y0 + e.y1) / 2 + 1); c.quadraticCurveTo((e.x0 + e.x1) / 2, e.y1 + 2, e.x1, (e.y0 + e.y1) / 2 + 1); c.stroke(); });
+  if (bl > .72) {
+    /* lashes along the closed lid */
+    c.strokeStyle = "rgba(55,34,28," + (.65 * Math.min(1, (bl - .72) / .25)).toFixed(3) + ")"; c.lineWidth = Math.max(1, SW / 170); c.lineCap = "round";
+    Me.eyeUp.forEach(function (L) { c.beginPath(); L.forEach(function (j, m) { var x = P[j * 2], y = P[j * 2 + 1] + .6; if (m) c.lineTo(x, y); else c.moveTo(x, y); }); c.stroke(); });
+  }
   twinDoodles(c, k, SW, SH, t);
 }
 function wrapLines(c, text, maxW, maxLines) {
@@ -3557,6 +3740,11 @@ function drawFilter(ctx, lm, w, h, id, t) {
 
 function camStatus(t) { $("camStatus").textContent = t || ""; }
 $("twinMic").addEventListener("click", twinListen);
+$("twinWho").addEventListener("click", function () {
+  nvUnlock(); twinWake();
+  setTwinWho(TW.who === "male" ? "female" : "male", true);
+  twinSay(TW.who === "male" ? "Okay, this is my voice now. Deep, right?" : "Okay, this is my voice now. Much better.", 0);
+});
 $("twinVoice").addEventListener("click", function () {
   TTS.off = !TTS.off; store("dr-twin-voice2", TTS.off ? "off" : "on");
   if (TTS.off) { if (TW.speaking || TW.nv) twinHush(); camHint("Twin voice off"); }
@@ -3602,7 +3790,8 @@ function pickFilter(fl) {
   /* one filter at a time (Mix off) */
   if (fl.id === "alterego") {
     TW.sprite = null; TW.waitSince = 0; TW.reply = "";
-    if (!TTS.off) { nvUnlock(); twinSay("Hold still. Say cheese!", 0); if (nvOn()) nvSplit(TWIN_MOODS[TW.mood].hello).forEach(function (c) { nvFetch(c, TW.mood); }); }
+    if (!TTS.off) { nvUnlock(); twinSay("Hold still. Say cheese!", 0); }
+    fapiLoad();
     setTimeout(function () { camHint(TTS.wasFrozen ? "The twin's voice is off. Tap the speaker to turn it on." : "Tap \u201cTap to talk\u201d and say something. Tap the photo for a new mood."); TTS.wasFrozen = false; }, 400);
   }
   filterId = fl.id; stack = fl.id === "none" ? [] : [fl.id];
@@ -3613,7 +3802,8 @@ function toggleFilter(fl) {
   /* Mix on: tap to add or take off, up to 3, from any group */
   if (fl.id === "alterego" && stack.indexOf("alterego") < 0 && stack.length < 3) {
     TW.sprite = null; TW.waitSince = 0; TW.reply = "";
-    if (!TTS.off) { nvUnlock(); twinSay("Hold still. Say cheese!", 0); if (nvOn()) nvSplit(TWIN_MOODS[TW.mood].hello).forEach(function (c) { nvFetch(c, TW.mood); }); }
+    if (!TTS.off) { nvUnlock(); twinSay("Hold still. Say cheese!", 0); }
+    fapiLoad();
     setTimeout(function () { camHint(TTS.wasFrozen ? "The twin's voice is off. Tap the speaker to turn it on." : "Tap \u201cTap to talk\u201d and say something. Tap the photo for a new mood."); TTS.wasFrozen = false; }, 400);
   }
   if (fl.id === "none") stack = [];
@@ -3730,7 +3920,7 @@ function openCam() {
 }
 function stopCam() {
   camOn = false; cancelAnimationFrame(camRAF); trk.shown = null; trk.states = []; lastFaces = []; wordSmokeSync();
-  TW.sprite = null; TW.waitSince = 0; TW.heard = ""; TW.busy = false;
+  TW.sprite = null; TW.waitSince = 0; TW.heard = ""; TW.busy = false; TW.whoManual = false;
   if (TW.rec) { var tr = TW.rec; TW.rec = null; TW.listening = false; try { tr.abort(); } catch (e) {} }
   if (TW.speaking || TW.nv) twinHush(); TW.speaking = false; SPEECH.hold = false; store("dr-twin-talking2", "");
   MM.ring = []; MOOD.blooms = []; MOOD.c.getContext("2d").clearRect(0, 0, MOOD.c.width, MOOD.c.height);
