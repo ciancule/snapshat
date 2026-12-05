@@ -288,7 +288,7 @@ var APP = "Snapshat";
 /* The day Reason #1 appears. */
 var START = new Date(2026, 10, 27);
 /* Version stamp. Each new version hides today's fine print and reply again, so changes show right away. */
-var BUILD = "20261205171140";
+var BUILD = "20261205182800";
 /* Dad-bot chat server (your Tailscale Funnel address). Leave empty to turn the chat off. */
 var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
 /* Face filter engine (runs on the phone; nothing is uploaded). */
@@ -2738,9 +2738,10 @@ function wordSmoke(ctx, lm, w, h, t) {
 var SPEECH = { rec: null, denied: false, fails: 0 };
 function speechWanted() { return camOn && (stack.indexOf("wordsmoke") >= 0 || stack.indexOf("alterego") >= 0); }
 function speechSync() {
+  if ((!camOn || stack.indexOf("alterego") < 0) && TTS.ok && TW.speaking) { try { speechSynthesis.cancel(); } catch (e) {} TW.speaking = false; }
   if (!speechWanted()) { if (SPEECH.rec) { SPEECH.rec.onend = null; try { SPEECH.rec.abort(); } catch (e) {} SPEECH.rec = null; } updateTwinBar(); return; }
   updateTwinBar();
-  if (SPEECH.rec || SPEECH.denied) return;
+  if (SPEECH.rec || SPEECH.denied || SPEECH.needTap) return;
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { WS.mode = "fallback"; TW.noMic = true; updateTwinBar(); if (stack.indexOf("wordsmoke") >= 0) camHint("Open your mouth to puff out words"); return; }
   try {
@@ -2756,10 +2757,12 @@ function speechSync() {
         }
       }
       if (stack.indexOf("alterego") >= 0) twinHeard(e);
-      SPEECH.fails = 0;
+      SPEECH.fails = 0; SPEECH.worked = true;
     };
     r.onerror = function (e) {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      if ((e.error === "not-allowed" || e.error === "service-not-allowed") && SPEECH.worked) {
+        SPEECH.needTap = true; camHint("Tap the screen to keep talking");
+      } else if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         SPEECH.denied = true; WS.mode = "fallback"; TW.noMic = true; updateTwinBar();
         camHint(stack.indexOf("alterego") >= 0 ? "No mic, so type to your twin instead" : "No mic, so words puff out when you open your mouth");
       }
@@ -2767,7 +2770,7 @@ function speechSync() {
     r.onend = function () {
       SPEECH.rec = null;
       if (++SPEECH.fails > 4) { WS.mode = "fallback"; TW.noMic = true; updateTwinBar(); return; }
-      if (speechWanted() && !SPEECH.denied) setTimeout(speechSync, 300);
+      if (speechWanted() && !SPEECH.denied && !SPEECH.needTap) setTimeout(speechSync, 300);
     };
     r.start(); SPEECH.rec = r; WS.mode = "speech";
     camHint(stack.indexOf("alterego") >= 0 ? "Talk to your twin. Tap it to change its mood." : "Listening... say something");
@@ -2787,7 +2790,44 @@ var TW = { mood: (function () { var m = load("dr-twin-mood"); return TWIN_MOODS[
   sprite: null, work: document.createElement("canvas"), marks: null, capturedAt: 0, waitSince: 0, hist: [],
   heard: "", lastChange: 0, final: false, fromIdx: 0, lastLen: 0, busy: false, said: "", reply: "", replyAt: 0, doneAt: 0,
   face: "neutral", card: null, drawnAt: -1, blinkAt: 0, noMic: false };
+/* the twin's voice: a phone voice, pitched per mood; the mic ignores what it hears while the twin talks */
+var TTS = { ok: typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined", unlocked: false };
+var TWIN_VOICE = { sassy: [1.15, 1.06], future: [.92, .97], opposite: [1.25, 1.1] };
+function ttsVoice() {
+  var vs = speechSynthesis.getVoices(); if (!vs.length) return null;
+  var base = (navigator.language || "en-US").toLowerCase().slice(0, 2);
+  var same = vs.filter(function (v) { return (v.lang || "").toLowerCase().slice(0, 2) === base; });
+  var pref = ["Ava", "Zoe", "Samantha", "Allison", "Susan", "Karen", "Tessa", "Moira", "Google US English"];
+  for (var i = 0; i < pref.length; i++) { var m = same.filter(function (v) { return v.name.indexOf(pref[i]) === 0; }); if (m.length) return m[0]; }
+  return same[0] || null;
+}
+function ttsUnlock() {
+  if (!TTS.ok || TTS.unlocked) return;
+  try { var u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); TTS.unlocked = true; } catch (e) {}
+}
+function twinSpeak(text) {
+  if (!TTS.ok || muted) return false;
+  try {
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text), v = ttsVoice(), p = TWIN_VOICE[TW.mood] || [1, 1];
+    if (v) u.voice = v;
+    u.lang = v ? v.lang : (navigator.language || "en-US"); u.pitch = p[0]; u.rate = p[1];
+    u.onend = u.onerror = function () { TW.speaking = false; TW.speakEnd = performance.now(); };
+    TW.speaking = true;
+    speechSynthesis.speak(u);
+    setTimeout(function () { if (TW.speaking && !speechSynthesis.speaking && !speechSynthesis.pending) TW.speaking = false; }, 1500);
+    return true;
+  } catch (e) { TW.speaking = false; return false; }
+}
+function twinSay(text, delay) {
+  /* show a reply in the bubble (typed out) and say it out loud, in step */
+  var spoken = TTS.ok && !muted, rate = (TWIN_VOICE[TW.mood] || [1, 1])[1];
+  var words = text.split(/\s+/).length, ms = spoken ? Math.max(28, ((words * 360 + 250) / rate) / Math.max(1, text.length)) : 32;
+  TW.reply = text; TW.msPerChar = ms; TW.replyAt = performance.now() + (delay || 0); TW.doneAt = TW.replyAt + text.length * ms + 300;
+  if (spoken) { if (delay) setTimeout(function () { if (TW.reply === text) twinSpeak(text); }, delay); else twinSpeak(text); }
+}
 function twinHeard(e) {
+  if (TW.speaking || performance.now() < (TW.speakEnd || 0) + 700) { TW.fromIdx = e.results.length; TW.heard = ""; if (TW.speaking) TW.ignoredAt = performance.now(); return; }
   if (e.results.length < TW.fromIdx) TW.fromIdx = 0;
   var parts = [];
   for (var i = TW.fromIdx; i < e.results.length; i++) parts.push(e.results[i][0].transcript.trim());
@@ -2804,7 +2844,7 @@ function twinSend(text) {
   while (TW.hist.length && TW.hist[0].role !== "user") TW.hist.shift();
   function done(reply, keep) {
     if (!keep) TW.hist.pop(); else TW.hist.push({ role: "assistant", content: reply });
-    TW.reply = reply; TW.replyAt = performance.now(); TW.doneAt = TW.replyAt + reply.length * 32 + 300; TW.busy = false;
+    TW.busy = false; twinSay(reply, 0);
   }
   if (!DADBOT_URL) { done("I need Dad-bot's server to talk. Ask Dad to plug me in.", false); return; }
   fetch(DADBOT_URL.replace(/\/+$/, "") + "/chat", {
@@ -2818,8 +2858,8 @@ function twinSend(text) {
   }).catch(function () { done("My pencil lost signal. Say that again?", false); });
 }
 function setTwinMood(m) {
-  TW.mood = m; store("dr-twin-mood", m); TW.hist = [];
-  TW.reply = TWIN_MOODS[m].hello; TW.replyAt = performance.now(); TW.doneAt = TW.replyAt + TW.reply.length * 32 + 300; TW.said = "";
+  TW.mood = m; store("dr-twin-mood", m); TW.hist = []; TW.said = "";
+  ttsUnlock(); twinSay(TWIN_MOODS[m].hello, 0);
 }
 function updateTwinBar() {
   var bar = $("twinBar"); if (!bar) return;
@@ -2846,12 +2886,12 @@ function twinCapture(ctx, lm, w, h, t) {
     eyes: [EYE_A, EYE_B].map(function (E) { var p = E.map(S), a = 1e9, b = 1e9, c2 = -1e9, d = -1e9; p.forEach(function (q) { a = Math.min(a, q.x); b = Math.min(b, q.y); c2 = Math.max(c2, q.x); d = Math.max(d, q.y); }); return { x0: a, y0: b, x1: c2, y1: d }; }) };
   try { pencil(x, SW, SH, t); } catch (e) { sketch(x, SW, SH, false); }
   TW.sprite = c; TW.work.width = SW; TW.work.height = SH; TW.capturedAt = t; TW.blinkAt = t + 2500;
-  if (!TW.reply) { TW.reply = TWIN_MOODS[TW.mood].hello; TW.replyAt = performance.now() + 900; TW.doneAt = TW.replyAt + TW.reply.length * 32 + 300; }
+  if (!TW.reply) twinSay(TWIN_MOODS[TW.mood].hello, 900);
 }
 function twinFrame(t) {
   var s = TW.sprite, k = TW.marks, c = TW.work.getContext("2d"), SW = s.width, SH = s.height;
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, SW, SH);
-  var talking = TW.replyAt && performance.now() >= TW.replyAt && performance.now() < TW.doneAt;
+  var talking = TW.speaking || (TW.replyAt && performance.now() >= TW.replyAt && performance.now() < TW.doneAt);
   var mw = Math.hypot(k.mr.x - k.ml.x, k.mr.y - k.ml.y), ym = (k.mt.y + k.mb.y) / 2, mx = (k.ml.x + k.mr.x) / 2;
   var J = talking ? mw * .2 * (.35 + .65 * Math.abs(Math.sin(t * .021)) * (.6 + .4 * Math.abs(Math.sin(t * .053)))) : 0;
   if (J < 1) c.drawImage(s, 0, 0);
@@ -2906,7 +2946,7 @@ function alterEgo(ctx, lm, w, h, t) {
   TW.face = ex.smile > .45 ? "smiling" : ex.browDown > .4 ? "frowning" : (ex.mouth > .45 || ex.wide > .45) ? "surprised" : ex.browUp > .45 ? "eyebrows raised" : "neutral";
   if (!TW.sprite) twinCapture(ctx, lm, w, h, t);
   var now = performance.now();
-  if (TW.heard && !TW.busy && now > TW.doneAt && now - TW.lastChange > (TW.final ? 650 : 1500)) { var q = TW.heard; TW.heard = ""; TW.fromIdx = TW.lastLen; twinSend(q); }
+  if (TW.heard && !TW.busy && !TW.speaking && now > TW.doneAt && now - TW.lastChange > (TW.final ? 650 : 1500)) { var q = TW.heard; TW.heard = ""; TW.fromIdx = TW.lastLen; twinSend(q); }
   var W = ctx.canvas.width, H = ctx.canvas.height, V = visibleRect(W, H);
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
   var cw = V.w * .31, pad = cw * .06, sh = cw * 1.2, lab = cw * .17, x0 = V.x + V.w * .035, y0 = V.y + V.h * .115;
@@ -2941,7 +2981,7 @@ function alterEgo(ctx, lm, w, h, t) {
   ctx.font = "600 " + fs + "px Caveat, 'Comic Sans MS', cursive";
   var text, typing = false;
   if (TW.busy) text = null;
-  else if (TW.reply && now >= TW.replyAt) { var n = Math.floor((now - TW.replyAt) / 32); text = TW.reply.slice(0, n); typing = n < TW.reply.length; }
+  else if (TW.reply && now >= TW.replyAt) { var n = Math.floor((now - TW.replyAt) / (TW.msPerChar || 32)); text = TW.reply.slice(0, n); typing = n < TW.reply.length; }
   else text = "";
   var lines = text ? wrapLines(ctx, text, bw - fs * 1.1, 5) : [], bh = Math.max(1, lines.length) * fs * 1.12 + fs * .9;
   if (TW.busy || lines.length) {
@@ -2954,7 +2994,7 @@ function alterEgo(ctx, lm, w, h, t) {
     else lines.forEach(function (L, i) { ctx.fillText(L + (typing && i === lines.length - 1 ? "▏" : ""), bx + fs * .55, by + fs * .42 + i * fs * 1.12); });
   }
   /* what she said, under the sketch */
-  var you = TW.heard || ((TW.busy || now < TW.doneAt + 1500) ? TW.said : "");
+  var you = SPEECH.needTap ? "(tap the screen to talk again)" : (TW.speaking && now - (TW.ignoredAt || -1e9) < 1500) ? "(hold on, I'm talking...)" : TW.heard || ((TW.busy || now < TW.doneAt + 1500) ? TW.said : "");
   if (you) {
     var fs2 = Math.round(V.w * .028), yw = cardW * 1.05; ctx.font = "600 " + fs2 + "px Figtree, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
     var yl = wrapLines(ctx, "you: " + you, yw - fs2 * 1.4, 3), yh = yl.length * fs2 * 1.25 + fs2 * .8, yy = y0 + cardH + V.h * .02;
@@ -3085,7 +3125,11 @@ function drawFilter(ctx, lm, w, h, id, t) {
 
 function camStatus(t) { $("camStatus").textContent = t || ""; }
 $("twinBar").addEventListener("submit", function (e) { e.preventDefault(); var i = $("twinInput"); twinSend(i.value); i.value = ""; i.blur(); });
-$("cam").addEventListener("click", function (ev) { if (ev.target.closest && ev.target.closest("button, input, form, .strip, .cats, .mixbar")) return; twinTap(ev); });
+$("cam").addEventListener("click", function (ev) {
+  if (ev.target.closest && ev.target.closest("button, input, form, .strip, .cats, .mixbar")) return;
+  if (SPEECH.needTap && speechWanted()) { SPEECH.needTap = false; ttsUnlock(); speechSync(); return; }
+  twinTap(ev);
+});
 function buildCats() {
   var row = $("cats"); row.textContent = "";
   var mx = make("button", "mixbtn"); mx.type = "button"; mx.setAttribute("aria-pressed", String(mixOn)); mx.setAttribute("aria-label", "Mix filters");
@@ -3117,14 +3161,14 @@ function stackStatus() {
 }
 function pickFilter(fl) {
   /* one filter at a time (Mix off) */
-  if (fl.id === "alterego") { TW.sprite = null; TW.waitSince = 0; }
+  if (fl.id === "alterego") { TW.sprite = null; TW.waitSince = 0; TW.reply = ""; ttsUnlock(); }
   filterId = fl.id; stack = fl.id === "none" ? [] : [fl.id];
   if (!anyFace()) lastFaces = [];
   stackStatus(); refreshPicks(); wordSmokeSync();
 }
 function toggleFilter(fl) {
   /* Mix on: tap to add or take off, up to 3, from any group */
-  if (fl.id === "alterego") { TW.sprite = null; TW.waitSince = 0; }
+  if (fl.id === "alterego") { TW.sprite = null; TW.waitSince = 0; TW.reply = ""; ttsUnlock(); }
   if (fl.id === "none") stack = [];
   else if (stack.indexOf(fl.id) >= 0) stack.splice(stack.indexOf(fl.id), 1);
   else if (stack.length >= 3) { camHint("Up to 3 filters. Tap one to take it off."); return; }
