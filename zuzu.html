@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2a1d14">
+<title>Talk to Zuzu</title>
+<style>
+  :root { --ink: #1d1410; --paper: #fffaf3; --accent: #e8563f; --fur: #a5734d; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #2a1d14; overflow: hidden; font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); touch-action: manipulation; }
+  #stage { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+  .top { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; z-index: 3; }
+  .name { pointer-events: auto; background: rgba(255,250,243,.9); border-radius: 999px; padding: 7px 14px; font-weight: 800; font-size: 1rem; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+  .name small { font-weight: 600; opacity: .6; margin-left: 6px; }
+  .iconbtn { pointer-events: auto; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,250,243,.9); box-shadow: 0 2px 10px rgba(0,0,0,.25); display: grid; place-items: center; cursor: pointer; }
+  .iconbtn svg { width: 22px; height: 22px; stroke: var(--ink); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .iconbtn[aria-pressed="false"] .on, .iconbtn[aria-pressed="true"] .off { display: none; }
+  #bubble { position: fixed; z-index: 2; left: 50%; top: calc(env(safe-area-inset-top) + 64px); transform: translateX(-50%); width: min(88vw, 460px);
+    background: var(--paper); border-radius: 22px; padding: 14px 18px; font-size: 1.18rem; line-height: 1.32; font-weight: 600; box-shadow: 0 6px 24px rgba(0,0,0,.3);
+    opacity: 0; transition: opacity .25s; min-height: 1.3em; }
+  #bubble.show { opacity: 1; }
+  #bubble::after { content: ""; position: absolute; left: 46%; bottom: -14px; border: 9px solid transparent; border-top: 14px solid var(--paper); border-bottom: 0; }
+  #bubble .dots span { display: inline-block; width: 9px; height: 9px; margin: 0 3px; border-radius: 50%; background: var(--fur); animation: hop 1s infinite ease-in-out; }
+  #bubble .dots span:nth-child(2) { animation-delay: .15s; } #bubble .dots span:nth-child(3) { animation-delay: .3s; }
+  @keyframes hop { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-6px); opacity: 1; } }
+  .bottom { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 0 14px calc(env(safe-area-inset-bottom) + 14px); display: flex; flex-direction: column; align-items: center; gap: 10px;
+    background: linear-gradient(to top, rgba(20,12,8,.75), rgba(20,12,8,0)); padding-top: 40px; }
+  #you { max-width: min(88vw, 460px); color: #fff; font-size: 1rem; font-weight: 600; text-align: center; text-shadow: 0 1px 4px rgba(0,0,0,.7); min-height: 1.3em; }
+  #you em { opacity: .7; font-style: normal; font-weight: 500; }
+  .controls { display: flex; align-items: center; gap: 12px; }
+  #mic { width: 78px; height: 78px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.4); display: grid; place-items: center; cursor: pointer; }
+  #mic svg { width: 34px; height: 34px; stroke: #fff; fill: none; stroke-width: 2.2; stroke-linecap: round; }
+  #mic.listening { background: #2f9e62; animation: pulse 1.2s infinite; }
+  #mic.busy { background: #8a7766; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(47,158,98,.6); } 100% { box-shadow: 0 0 0 22px rgba(47,158,98,0); } }
+  .hint { color: #fff; font-size: .85rem; opacity: .85; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+  form { display: none; width: min(92vw, 480px); gap: 8px; }
+  form.show { display: flex; }
+  form input { flex: 1; min-width: 0; border: 0; border-radius: 999px; padding: 12px 16px; font-size: 16px; background: var(--paper); }
+  form button { border: 0; border-radius: 999px; padding: 0 18px; background: var(--accent); color: #fff; font-weight: 800; font-size: 1rem; }
+  #start { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(20,12,8,.55); border: 0; color: #fff; font: inherit; cursor: pointer; }
+  #start div { background: var(--paper); color: var(--ink); border-radius: 26px; padding: 22px 28px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+  #start b { display: block; font-size: 1.5rem; margin-bottom: 4px; }
+  #start span { opacity: .7; }
+  #start[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="Zuzu, the talking dog"></canvas>
+<div class="top">
+  <div class="name">Zuzu <small id="status">napping</small></div>
+  <button class="iconbtn" id="voiceBtn" aria-pressed="true" aria-label="Zuzu's voice on/off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+</div>
+<div id="bubble" aria-live="polite"></div>
+<div class="bottom">
+  <div id="you"></div>
+  <form id="typeForm"><input id="typeIn" maxlength="300" placeholder="Say something to Zuzu" autocomplete="off" enterkeyhint="send"><button>Send</button></form>
+  <div class="controls">
+    <button class="iconbtn" id="kbBtn" aria-label="Type instead"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></button>
+    <button id="mic" aria-label="Tap to talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <div style="width:44px"></div>
+  </div>
+  <div class="hint" id="hint">Tap to talk. Boop her nose for fun.</div>
+</div>
+<button id="start"><div><b>Wake up Zuzu</b><span>tap anywhere</span></div></button>
+<script>
+"use strict";
+var DADBOT_URL = "https://tutors.tailb2b958.ts.net:8443";
+function $(id) { return document.getElementById(id); }
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function deviceId() {
+  var d = load("dr-device");
+  if (!d) { d = Math.random().toString(36).slice(2) + Date.now().toString(36); store("dr-device", d); }
+  return d;
+}
+function sstep(a, b, x) { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }
+
+/* ---------------- Zuzu's photo, pinned to a fine mesh that bends ----------------
+   Coordinates are in the 756 x 1008 photo. Her mouth is already open in the picture, so talking bends the lower
+   jaw up (closing it over her real teeth and tongue) and a little further down (opening wider). The head turns
+   and tilts around the neck, the chest breathes, and her visible eye blinks. */
+var IW = 756, IH = 1008;
+var F = { mouthX: 370, lipTop: 522, eye: [414, 334, 17, 13], nose: [352, 452], pivot: [350, 700], head: [345, 420, 235, 305], focus: [352, 470] };
+function lipLow(x) { var d = x - F.mouthX; return 594 - .008 * d * d; }
+var GX = 64, GY = 84, MESH = null;
+function buildMesh() {
+  var N = (GX + 1) * (GY + 1), base = new Float32Array(N * 2), uv = new Float32Array(N * 2), wJ = new Float32Array(N), wH = new Float32Array(N), wB = new Float32Array(N), wN = new Float32Array(N);
+  var i, j, k = 0;
+  for (j = 0; j <= GY; j++) for (i = 0; i <= GX; i++, k++) {
+    var x = i / GX * IW, y = j / GY * IH;
+    base[k * 2] = x; base[k * 2 + 1] = y; uv[k * 2] = x / IW; uv[k * 2 + 1] = y / IH;
+    /* jaw: nothing above the upper lip, stretching through the open mouth, the whole lower jaw below, fading into the chest */
+    var lo = lipLow(x), f = 0;
+    if (y > F.lipTop) f = y < lo ? (y - F.lipTop) / (lo - F.lipTop) : y < 632 ? 1 : 1 - sstep(632, 760, y);
+    wJ[k] = f * (1 - sstep(48, 118, Math.abs(x - F.mouthX)));
+    /* head: everything inside a soft ellipse around her head moves with it */
+    var ex = (x - F.head[0]) / F.head[2], ey = (y - F.head[1]) / F.head[3];
+    wH[k] = 1 - sstep(.82, 1.3, Math.sqrt(ex * ex + ey * ey));
+    /* chest breathing below the head */
+    wB[k] = sstep(600, 760, y) * (1 - sstep(140, 300, Math.abs(x - 360)));
+    /* nose sniff */
+    var nd = Math.hypot(x - F.nose[0], y - F.nose[1]); wN[k] = 1 - sstep(20, 70, nd);
+  }
+  var idx = new Uint16Array(GX * GY * 6), t = 0;
+  for (j = 0; j < GY; j++) for (i = 0; i < GX; i++) {
+    var a = j * (GX + 1) + i, b = a + 1, c = a + GX + 1, d = c + 1;
+    idx[t++] = a; idx[t++] = b; idx[t++] = c; idx[t++] = b; idx[t++] = d; idx[t++] = c;
+  }
+  MESH = { N: N, base: base, uv: uv, wJ: wJ, wH: wH, wB: wB, wN: wN, pos: new Float32Array(N * 2), idx: idx };
+}
+
+var cv = $("stage"), gl = cv.getContext("webgl", { antialias: true, premultipliedAlpha: false }), GLS = null;
+function setupGL(img) {
+  var vs = "attribute vec2 p; attribute vec2 t; uniform vec2 sc; uniform vec2 off; uniform vec2 res; varying vec2 uv;" +
+    "void main() { uv = t; vec2 s = p * sc + off; gl_Position = vec4(s.x / res.x * 2.0 - 1.0, 1.0 - s.y / res.y * 2.0, 0.0, 1.0); }";
+  var fs = "precision mediump float; varying vec2 uv; uniform sampler2D img; uniform vec4 eye; uniform float blink;" +
+    "void main() { vec2 q = uv; float d = length((uv - eye.xy) / eye.zw); float w = 1.0 - smoothstep(0.75, 1.3, d);" +
+    "  q.y -= blink * eye.w * 1.7 * w; gl_FragColor = vec4(texture2D(img, q).rgb, 1.0); }";
+  function sh(type, src) { var o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
+  var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
+  var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  var U = {}; ["sc", "off", "res", "img", "eye", "blink"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
+  var pos = gl.createBuffer(), uvb = gl.createBuffer(), ib = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, uvb); gl.bufferData(gl.ARRAY_BUFFER, MESH.uv, gl.STATIC_DRAW);
+  var aT = gl.getAttribLocation(pr, "t"); gl.enableVertexAttribArray(aT); gl.vertexAttribPointer(aT, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, pos); gl.bufferData(gl.ARRAY_BUFFER, MESH.pos.byteLength, gl.DYNAMIC_DRAW);
+  var aP = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(aP); gl.vertexAttribPointer(aP, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, MESH.idx, gl.STATIC_DRAW);
+  gl.uniform1i(U.img, 0);
+  gl.uniform4f(U.eye, F.eye[0] / IW, F.eye[1] / IH, F.eye[2] / IW, F.eye[3] / IH);
+  GLS = { U: U, pos: pos };
+}
+function fit() {
+  var dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  /* cover the screen, keeping her face centred and clear of the bubble and the buttons */
+  var s = Math.max(W / IW, H / IH) * 1.04, ox = W / 2 - F.focus[0] * s, oy = H * .5 - F.focus[1] * s;
+  ox = Math.min(0, Math.max(W - IW * s, ox)); oy = Math.min(0, Math.max(H - IH * s, oy));
+  return { W: W, H: H, s: s, ox: ox, oy: oy };
+}
+
+/* ---------------- how she moves ---------------- */
+var Z = { state: "sleep", jaw: 0, tilt: 0, tiltGoal: 0, eventAt: 6000, sniffAt: 0, lastT: 0, lvl: 0 };
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!GLS) return;
+  var dt = Math.min(.1, Math.max(.004, (now - (Z.lastT || now - 16)) / 1000)); Z.lastT = now;
+  function ease(cur, goal, rate) { return cur + (goal - cur) * (1 - Math.exp(-rate * dt)); }
+  var t = now / 1000, talking = voicePlaying(), jawGoal, tiltGoal = 0, turn = .018 * Math.sin(t * 1.7) + .012 * Math.sin(t * .63);
+  if (talking) {
+    var lv = voiceLevel(); Z.lvl = ease(Z.lvl, lv, lv > Z.lvl ? 30 : 18);
+    jawGoal = -64 + 96 * Math.min(1.1, Math.max(0, (Z.lvl - .08) / .6));
+    tiltGoal = .03 * Math.sin(t * 2.3); turn += .02 * Math.sin(t * 3.1);
+  } else if (Z.state === "listening") { jawGoal = -52 + 3 * Math.sin(t * 9); tiltGoal = .16; }
+  else if (Z.state === "thinking") { jawGoal = -48; tiltGoal = -.1 + .02 * Math.sin(t * 4); }
+  else if (Z.state === "sleep") { jawGoal = -60; tiltGoal = .06; }
+  else {
+    /* idle: happy panting, now and then a curious head tilt or a sniff */
+    jawGoal = -6 + 10 * Math.sin(t * 2 * Math.PI * 2.1);
+    if (now > Z.eventAt) { Z.tiltGoal = Z.tiltGoal ? 0 : (Math.random() < .5 ? -1 : 1) * (.1 + Math.random() * .06); Z.eventAt = now + (Z.tiltGoal ? 1600 : 5000 + Math.random() * 7000); if (!Z.tiltGoal && Math.random() < .5) Z.sniffAt = now; }
+    tiltGoal = Z.tiltGoal;
+  }
+  Z.jaw = ease(Z.jaw, jawGoal, talking ? (jawGoal > Z.jaw ? 22 : 16) : 9);
+  Z.tilt = ease(Z.tilt, tiltGoal, 4.5);
+  var pant = Z.state === "idle" && !talking ? Math.sin(t * 2 * Math.PI * 2.1) : 0;
+  var since = now - (Z.lastBlink || 0);
+  if (now > Z.nextBlink || !Z.nextBlink) { Z.lastBlink = now; Z.nextBlink = now + 2400 + Math.random() * 3800; since = 0; }
+  var blink = Z.state === "sleep" ? 1 : Math.max(0, 1 - Math.abs(since - 85) / 85);
+  var sniff = Z.sniffAt && now - Z.sniffAt < 900 ? Math.sin((now - Z.sniffAt) / 900 * Math.PI * 6) * (1 - (now - Z.sniffAt) / 900) : 0;
+  /* bend the mesh */
+  var M = MESH, P = M.pos, B = M.base, n = M.N, ang = Z.tilt + turn, ca = Math.cos(ang), sa = Math.sin(ang), px = F.pivot[0], py = F.pivot[1];
+  var bob = -2.5 * pant - (talking ? 3 * Z.lvl : 0), breathe = Z.state === "sleep" ? 3 * Math.sin(t * 1.6) : 2 * pant, J = Z.jaw;
+  for (var k = 0; k < n; k++) {
+    var x = B[k * 2], y = B[k * 2 + 1], rx = x - px, ry = y - py, h = M.wH[k];
+    var dx = (ca * rx - sa * ry - rx) * h, dy = (sa * rx + ca * ry - ry) * h + bob * h + J * M.wJ[k] + breathe * M.wB[k];
+    if (sniff) { dx += (x - F.nose[0]) * .05 * sniff * M.wN[k]; dy += (y - F.nose[1]) * .05 * sniff * M.wN[k]; }
+    P[k * 2] = x + dx; P[k * 2 + 1] = y + dy;
+  }
+  var v = fit();
+  gl.viewport(0, 0, v.W, v.H); gl.clearColor(.16, .11, .08, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(GLS.U.res, v.W, v.H); gl.uniform2f(GLS.U.sc, v.s, v.s); gl.uniform2f(GLS.U.off, v.ox, v.oy); gl.uniform1f(GLS.U.blink, blink);
+  gl.bindBuffer(gl.ARRAY_BUFFER, GLS.pos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, P);
+  gl.drawElements(gl.TRIANGLES, M.idx.length, gl.UNSIGNED_SHORT, 0);
+  Z.view = v;
+  updateBubble();
+}
+
+/* ---------------- Bella's voice from the Dad-bot server (Kokoro on Dad's computer) ---------------- */
+var NV = { AC: window.AudioContext || window.webkitAudioContext, ctx: null, an: null, data: null, server: null, cache: {}, keys: [], peak: .05, cur: null, off: load("zuzu-voice") === "off" };
+function nvCheck() {
+  if (!DADBOT_URL) { NV.server = false; return; }
+  fetch(DADBOT_URL.replace(/\/+$/, "") + "/health").then(function (r) { return r.json(); })
+    .then(function (j) { NV.server = j.voice === true; }).catch(function () { NV.server = false; });
+}
+function nvSession(type) { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch (e) {} }
+function nvUnlock() {
+  if (!NV.AC) return;
+  try {
+    if (!NV.ctx) {
+      NV.ctx = new NV.AC(); NV.an = NV.ctx.createAnalyser(); NV.an.fftSize = 1024; NV.an.smoothingTimeConstant = 0; NV.an.connect(NV.ctx.destination);
+      NV.data = NV.an.getFloatTimeDomainData ? new Float32Array(1024) : new Uint8Array(1024);
+    }
+    nvSession("playback");
+    if (NV.ctx.state !== "running") { var p = NV.ctx.resume(); if (p && p.catch) p.catch(function () {}); }
+    var s = NV.ctx.createBufferSource(); s.buffer = NV.ctx.createBuffer(1, 1, 22050); s.connect(NV.ctx.destination); s.start(0);
+  } catch (e) { NV.ctx = null; }
+}
+function nvSplit(text) {
+  text = String(text).replace(/\s+/g, " ").trim();
+  var sentences = [], cur = "", i, ch;
+  for (i = 0; i < text.length; i++) {
+    ch = text.charAt(i); cur += ch;
+    if (".!?\u2026".indexOf(ch) >= 0 && (i + 1 === text.length || text.charAt(i + 1) === " ")) { sentences.push(cur.trim()); cur = ""; }
+  }
+  if (cur.trim()) sentences.push(cur.trim());
+  var out = [], acc = "";
+  sentences.forEach(function (x) { acc = acc ? acc + " " + x : x; if (acc.length >= 25) { out.push(acc); acc = ""; } });
+  if (acc) { if (out.length && acc.length < 25) out[out.length - 1] += " " + acc; else out.push(acc); }
+  return out;
+}
+function nvFetch(text) {
+  if (NV.cache[text]) return NV.cache[text];
+  var p = fetch(DADBOT_URL.replace(/\/+$/, "") + "/tts", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ device: deviceId(), mood: "dog", who: "female", text: text }) })
+    .then(function (r) { if (r.status === 503) NV.server = false; if (!r.ok) throw new Error("voice " + r.status); return r.arrayBuffer(); })
+    .then(function (ab) { return new Promise(function (ok, bad) { var d = NV.ctx.decodeAudioData(ab, ok, bad); if (d && d.catch) d.catch(function () {}); }); });
+  NV.cache[text] = p; NV.keys.push(text); while (NV.keys.length > 20) delete NV.cache[NV.keys.shift()];
+  p.catch(function () { if (NV.cache[text] === p) delete NV.cache[text]; });
+  return p;
+}
+function hush() {
+  if (NV.cur) { NV.cur.done = true; NV.cur.srcs.forEach(function (s) { try { s.onended = null; s.stop(); } catch (e) {} }); NV.cur = null; }
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  PH.on = false;
+}
+/* say(text): bubble types along with the voice; falls back to the phone's voice, then to silent typing */
+function say(text, chunks) {
+  text = String(text || "").replace(/\s+/g, " ").trim(); if (!text) return;
+  hush(); Z.state = "idle";
+  var sp = { text: text, segs: [], srcs: [], started: false, done: false, endT: 0, t0: performance.now(), silent: false };
+  BUB.cur = sp; BUB.text = text;
+  if (NV.off || !NV.ctx) { sp.silent = true; sp.started = true; return; }
+  if (NV.server !== true) { phoneSay(sp); return; }
+  var list = chunks && chunks.length ? chunks : nvSplit(text), off = 0;
+  list.forEach(function (c) { var k = text.indexOf(c, off); if (k < 0) k = off; sp.segs.push({ c0: k, len: c.length }); off = k + c.length; });
+  NV.cur = sp; nvSession("playback");
+  if (NV.ctx.state !== "running") { var pr = NV.ctx.resume(); if (pr && pr.catch) pr.catch(function () {}); }
+  var fetches = list.map(nvFetch);
+  sp.timer = setTimeout(function () { if (NV.cur === sp && !sp.started) { NV.cur = null; phoneSay(sp); } }, 9000);
+  (function play(i) {
+    if (NV.cur !== sp || i >= list.length) return;
+    fetches[i].then(function (buf) {
+      if (NV.cur !== sp) return;
+      var src = NV.ctx.createBufferSource(), st = Math.max(NV.ctx.currentTime + .05, sp.endT);
+      src.buffer = buf; src.connect(NV.an); src.start(st); sp.srcs.push(src);
+      sp.segs[i].st = st; sp.segs[i].dur = Math.max(.05, buf.duration); sp.endT = st + buf.duration; sp.queued = i + 1;
+      sp.wallEnd = performance.now() + (sp.endT - NV.ctx.currentTime) * 1000;
+      if (!sp.started) { sp.started = true; clearTimeout(sp.timer); }
+      if (i === list.length - 1) src.onended = function () { if (NV.cur === sp) { sp.done = true; NV.cur = null; } };
+      play(i + 1);
+    }, function () {
+      if (NV.cur !== sp) return;
+      if (!sp.started) { NV.cur = null; clearTimeout(sp.timer); phoneSay(sp); } else { sp.segs.length = sp.queued; }
+    });
+  })(0);
+}
+/* the phone's own voice, only if the server can't talk */
+var PH = { on: false, start: 0, dur: 0 };
+function phoneSay(sp) {
+  if (!window.speechSynthesis || NV.off) { sp.silent = true; sp.started = true; return; }
+  try {
+    var u = new SpeechSynthesisUtterance(sp.text), vs = speechSynthesis.getVoices().filter(function (v) { return /^en/i.test(v.lang); });
+    var pick = vs.filter(function (v) { return /Samantha|Ava|Zoe|Allison|Karen|Google US English/i.test(v.name); })[0] || vs[0];
+    if (pick) u.voice = pick; u.rate = 1.05; u.pitch = 1.15;
+    sp.phone = true; sp.started = true; PH.on = true; PH.start = performance.now(); PH.dur = sp.text.length * 62;
+    u.onend = u.onerror = function () { PH.on = false; sp.done = true; };
+    speechSynthesis.speak(u);
+  } catch (e) { sp.silent = true; sp.started = true; }
+}
+function voicePlaying() {
+  var sp = NV.cur;
+  if (sp && sp.started && NV.ctx) {
+    if ((sp.queued >= sp.segs.length && NV.ctx.currentTime > sp.endT + .3) || performance.now() > sp.wallEnd + 2500) { sp.done = true; NV.cur = null; return false; }
+    return NV.ctx.currentTime < sp.endT + .05 && NV.ctx.currentTime >= (sp.segs[0].st || 1e9);
+  }
+  return PH.on;
+}
+function voiceLevel() {
+  if (NV.cur && NV.an) {
+    var d = NV.data, n = d.length, sum = 0, i, v;
+    if (d instanceof Float32Array) { NV.an.getFloatTimeDomainData(d); for (i = 0; i < n; i++) sum += d[i] * d[i]; }
+    else { NV.an.getByteTimeDomainData(d); for (i = 0; i < n; i++) { v = (d[i] - 128) / 128; sum += v * v; } }
+    var rms = Math.sqrt(sum / n); NV.peak = Math.max(rms, NV.peak * .996, .03); return Math.min(1, rms / NV.peak);
+  }
+  var t = performance.now() / 1000; return .45 + .4 * Math.abs(Math.sin(t * 11)) * (.6 + .4 * Math.sin(t * 3.7));
+}
+
+/* ---------------- the speech bubble follows the voice ---------------- */
+var BUB = { cur: null, text: "", shown: "" };
+function updateBubble() {
+  var el = $("bubble"), sp = BUB.cur, html;
+  if (Z.state === "thinking") html = '<span class="dots"><span></span><span></span><span></span></span>';
+  else if (!sp) html = "";
+  else {
+    var n;
+    if (!sp.started) n = -1;
+    else if (sp.silent || sp.done || NV.cur !== sp && !sp.phone) n = sp.text.length;
+    else if (sp.phone) n = PH.on ? Math.floor((performance.now() - PH.start) / PH.dur * sp.text.length) : sp.text.length;
+    else {
+      var t = NV.ctx.currentTime; n = 0;
+      sp.segs.forEach(function (s) { if (s.st != null && t >= s.st) n = s.c0 + s.len * Math.min(1, (t - s.st) / s.dur); });
+      var spc = sp.text.indexOf(" ", Math.ceil(n)); n = spc < 0 ? sp.text.length : spc;
+    }
+    if (sp.silent && !sp.typedAt) sp.typedAt = performance.now();
+    if (sp.silent) n = Math.floor((performance.now() - sp.typedAt) / 30);
+    html = n < 0 ? '<span class="dots"><span></span><span></span><span></span></span>' : esc(sp.text.slice(0, Math.max(0, n)));
+  }
+  if (html !== BUB.shown) { el.innerHTML = html; BUB.shown = html; el.classList.toggle("show", !!html); }
+}
+function esc(s) { return s.replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+
+/* ---------------- talking to her ---------------- */
+var HIST = [], BUSY = false, SR = window.SpeechRecognition || window.webkitSpeechRecognition, REC = null;
+function setStatus(s) { $("status").textContent = s; }
+function send(text) {
+  text = String(text || "").trim().slice(0, 300);
+  if (!text || BUSY) return;
+  $("you").innerHTML = "<em>you:</em> " + esc(text);
+  HIST.push({ role: "user", content: text }); HIST = HIST.slice(-12);
+  BUSY = true; Z.state = "thinking"; setStatus("thinking"); $("mic").classList.add("busy"); hush(); BUB.cur = null;
+  if (!DADBOT_URL) { done("Woof! I need Dad's server to talk. Ask Dad to plug me in.", false); return; }
+  fetch(DADBOT_URL.replace(/\/+$/, "") + "/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ device: deviceId(), mode: "dog", messages: HIST, voice: NV.server === true && !NV.off, who: "female" }) })
+    .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }, function () { return { s: r.status, j: {} }; }); })
+    .then(function (o) {
+      if (o.s === 200 && o.j.reply) done(o.j.reply, true, o.j.chunks);
+      else done(o.s === 429 ? "Woof, too much talking! Give me a minute to catch my breath." : "My ears glitched. Say that again?", false);
+    }).catch(function () { done("My ears glitched. Say that again?", false); });
+  function done(reply, keep, chunks) {
+    if (keep) HIST.push({ role: "assistant", content: reply }); else HIST.pop();
+    BUSY = false; Z.state = "idle"; setStatus("talking"); $("mic").classList.remove("busy");
+    say(reply, Array.isArray(chunks) ? chunks : null);
+    setTimeout(function () { if (!REC) setStatus("happy"); }, 1500);
+  }
+}
+function listen() {
+  nvUnlock();
+  if (REC) { try { REC.stop(); } catch (e) {} return; }
+  if (BUSY) return;
+  if (!SR) { showType(true); return; }
+  hush();
+  var r = new SR(), heard = "";
+  r.lang = "en-US"; r.continuous = false; r.interimResults = true; r.maxAlternatives = 1;
+  r.onresult = function (e) {
+    var s = ""; for (var i = 0; i < e.results.length; i++) s += e.results[i][0].transcript;
+    heard = s.trim(); $("you").innerHTML = "<em>you:</em> " + esc(heard);
+  };
+  r.onerror = function (e) { if (e.error === "not-allowed" || e.error === "service-not-allowed") { showType(true); $("hint").textContent = "No mic access, so type to Zuzu instead."; } };
+  r.onend = function () {
+    REC = null; $("mic").classList.remove("listening"); Z.state = "idle"; setStatus("happy"); nvSession("playback");
+    if (heard) send(heard); else $("you").textContent = "";
+  };
+  nvSession("auto");
+  try { r.start(); REC = r; Z.state = "listening"; setStatus("listening"); $("mic").classList.add("listening"); $("you").innerHTML = "<em>listening...</em>"; }
+  catch (e) { REC = null; showType(true); }
+}
+function showType(on) { $("typeForm").classList.toggle("show", on); if (on) $("typeIn").focus(); }
+var BOOPS = ["Boop! Again! Do it again!", "Hey, that's my nose. I use it for sniffing important things.", "Boop received. Treat expected.", "Achoo! Just kidding. Boop me again.", "My nose is the best part of me, thank you for noticing."];
+var GREET = ["Hi! Hi! HI! Is it walk time? Please say it's walk time.", "You're here! Best day ever! What are we doing? Is it treats?", "Oh hey, I was not sleeping. I was guarding the couch with my eyes closed."];
+function onStageTap(e) {
+  nvUnlock();
+  var v = Z.view; if (!v || BUSY || REC) return;
+  var r = cv.getBoundingClientRect(), dpr = cv.width / r.width, x = ((e.clientX - r.left) * dpr - v.ox) / v.s, y = ((e.clientY - r.top) * dpr - v.oy) / v.s;
+  if (Math.hypot(x - F.nose[0], y - F.nose[1]) < 90) { Z.sniffAt = performance.now(); say(BOOPS[Math.floor(Math.random() * BOOPS.length)]); }
+  else if (Math.hypot(x - F.head[0], (y - F.head[1]) * .8) < 260) { Z.tiltGoal = (Math.random() < .5 ? -1 : 1) * .14; Z.eventAt = performance.now() + 1400; }
+}
+
+/* ---------------- start ---------------- */
+var img = new Image();
+img.onload = function () {
+  buildMesh();
+  try { setupGL(img); } catch (e) { document.body.insertAdjacentHTML("beforeend", "<p style='color:#fff;position:fixed;top:40%;width:100%;text-align:center'>This phone can't draw Zuzu (no WebGL).</p>"); }
+  requestAnimationFrame(frame);
+};
+img.src = "zuzu.jpg";
+nvCheck();
+if (window.speechSynthesis) speechSynthesis.getVoices();
+$("start").addEventListener("click", function () {
+  $("start").hidden = true; nvUnlock(); Z.state = "idle"; setStatus("happy");
+  setTimeout(function () { say(GREET[Math.floor(Math.random() * GREET.length)]); }, NV.server === null ? 900 : 200);
+});
+$("mic").addEventListener("click", listen);
+$("kbBtn").addEventListener("click", function () { nvUnlock(); showType(!$("typeForm").classList.contains("show")); });
+$("typeForm").addEventListener("submit", function (e) { e.preventDefault(); nvUnlock(); var v = $("typeIn").value; $("typeIn").value = ""; send(v); });
+cv.addEventListener("click", onStageTap);
+var vb = $("voiceBtn"); vb.setAttribute("aria-pressed", NV.off ? "false" : "true");
+vb.addEventListener("click", function () {
+  nvUnlock(); NV.off = !NV.off; store("zuzu-voice", NV.off ? "off" : "on"); vb.setAttribute("aria-pressed", NV.off ? "false" : "true");
+  if (NV.off) hush(); else say("Woof! I can talk again.");
+});
+document.addEventListener("visibilitychange", function () { if (document.hidden) { hush(); if (REC) try { REC.abort(); } catch (e) {} } });
+</script>
+</body>
+</html>
