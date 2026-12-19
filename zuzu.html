@@ -39,6 +39,10 @@
   form.show { display: flex; }
   form input { flex: 1; min-width: 0; border: 0; border-radius: 999px; padding: 12px 16px; font-size: 16px; background: var(--paper); }
   form button { border: 0; border-radius: 999px; padding: 0 18px; background: var(--accent); color: #fff; font-weight: 800; font-size: 1rem; }
+  #ticker { position: fixed; z-index: 1; overflow: hidden; pointer-events: none; display: flex; align-items: center; }
+  #ticker div { white-space: nowrap; font-family: Montserrat, "Arial Black", system-ui, sans-serif; font-weight: 800; color: #14141e; letter-spacing: .01em; will-change: transform; animation: crawl var(--dur, 40s) linear infinite; }
+  #ticker b { color: #e0202a; margin: 0 .7em; }
+  @keyframes crawl { from { transform: translateX(0); } to { transform: translateX(-50%); } }
   #start { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(20,12,8,.55); border: 0; color: #fff; font: inherit; cursor: pointer; }
   #start div { background: var(--paper); color: var(--ink); border-radius: 26px; padding: 22px 28px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
   #start b { display: block; font-size: 1.5rem; margin-bottom: 4px; }
@@ -53,6 +57,7 @@
   <button class="iconbtn" id="voiceBtn" aria-pressed="true" aria-label="Zuzu's voice on/off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
 </div>
 <div id="bubble" aria-live="polite"></div>
+<div id="ticker" aria-hidden="true"><div id="crawl"></div></div>
 <div class="bottom">
   <div id="you"></div>
   <form id="typeForm"><input id="typeIn" maxlength="300" placeholder="Say something to Zuzu" autocomplete="off" enterkeyhint="send"><button>Send</button></form>
@@ -221,7 +226,7 @@ function frame(now) {
   gl.bindBuffer(gl.ARRAY_BUFFER, GLS.muv); gl.vertexAttribPointer(GLS.aT, 2, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, GLS.ib); gl.drawElements(gl.TRIANGLES, M.idx.length, gl.UNSIGNED_SHORT, 0);
   quadDraw(GLS.fg);
-  Z.view = v;
+  Z.view = v; placeTicker(v);
   updateBubble();
 }
 
@@ -414,6 +419,23 @@ function onStageTap(e) {
   var x = (sx - DOG.S0[0]) / DOG.k + DOG.P0[0], y = (sy - DOG.S0[1]) / DOG.k + DOG.P0[1];
   if (Math.hypot(x - F.nose[0], y - F.nose[1]) < 90) { Z.sniffAt = performance.now(); say(BOOPS[Math.floor(Math.random() * BOOPS.length)]); }
   else if (Math.hypot(x - F.head[0], (y - F.head[1]) * .8) < 240) { Z.tilt.v += (Math.random() < .5 ? -1 : 1) * 1.2; Z.nod.v -= 40; }
+}
+
+/* ---------------- the news crawl, laid over the white bar of the BREAKING banner ---------------- */
+var HEADLINES = ["MAILMAN SPOTTED. AGAIN.", "SQUIRREL SUSPECT STILL AT LARGE", "LOCAL DOG DECLARES COUCH HERS", "VACUUM CLEANER: MENACE OR MONSTER? EXPERTS SAY BOTH",
+  "TREAT PRICES UNCHANGED: STILL ONE SIT", "BELLY RUB SHORTAGE FEARED", "BALL THROWN, BALL RETURNED, BALL THROWN AGAIN", "TENNIS BALL FOUND UNDER SOFA AFTER 3 WEEKS",
+  "DAD SAYS \u201cLAST TREAT\u201d FOR FOURTH TIME", "WALK SCHEDULED FOR LATER. LATER IS NOW?"];
+(function () {
+  var one = HEADLINES.map(function (h) { return esc(h); }).join("<b>\u25cf</b>") + "<b>\u25cf</b>";
+  $("crawl").innerHTML = one + one;
+  $("crawl").style.setProperty("--dur", Math.round(HEADLINES.join(" ").length / 7) + "s");
+})();
+var TK = { key: "" };
+function placeTicker(v) {
+  /* the white bar sits at scene x 284..598, y 682..718 */
+  var dpr = cv.width / cv.clientWidth, x = (284 * v.s + v.ox) / dpr, y = (682 * v.s + v.oy) / dpr, w = (598 - 284) * v.s / dpr, h = 36 * v.s / dpr, key = [x, y, w, h].map(Math.round).join();
+  if (key === TK.key) return; TK.key = key;
+  var el = $("ticker"); el.style.left = x + "px"; el.style.top = y + "px"; el.style.width = w + "px"; el.style.height = h + "px"; $("crawl").style.fontSize = (h * .48) + "px";
 }
 
 /* ---------------- start ---------------- */
