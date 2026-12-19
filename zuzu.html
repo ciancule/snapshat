@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#2a1d14">
+<meta name="theme-color" content="#0d1a40">
 <title>Talk to Zuzu</title>
 <style>
   :root { --ink: #1d1410; --paper: #fffaf3; --accent: #e8563f; --fur: #a5734d; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: #2a1d14; overflow: hidden; font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); touch-action: manipulation; }
+  html, body { margin: 0; height: 100%; background: #0d1a40; overflow: hidden; font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); touch-action: manipulation; }
   #stage { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
   .top { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; z-index: 3; }
   .name { pointer-events: auto; background: rgba(255,250,243,.9); border-radius: 999px; padding: 7px 14px; font-weight: 800; font-size: 1rem; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
@@ -25,7 +25,7 @@
   #bubble .dots span:nth-child(2) { animation-delay: .15s; } #bubble .dots span:nth-child(3) { animation-delay: .3s; }
   @keyframes hop { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-6px); opacity: 1; } }
   .bottom { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 0 14px calc(env(safe-area-inset-bottom) + 14px); display: flex; flex-direction: column; align-items: center; gap: 10px;
-    background: linear-gradient(to top, rgba(20,12,8,.75), rgba(20,12,8,0)); padding-top: 40px; }
+    background: linear-gradient(to top, rgba(4,8,24,.8), rgba(4,8,24,0)); padding-top: 40px; }
   #you { max-width: min(88vw, 460px); color: #fff; font-size: 1rem; font-weight: 600; text-align: center; text-shadow: 0 1px 4px rgba(0,0,0,.7); min-height: 1.3em; }
   #you em { opacity: .7; font-style: normal; font-weight: 500; }
   .controls { display: flex; align-items: center; gap: 12px; }
@@ -61,7 +61,7 @@
     <button id="mic" aria-label="Tap to talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <div style="width:44px"></div>
   </div>
-  <div class="hint" id="hint">Tap to talk. Boop her nose for fun.</div>
+  <div class="hint" id="hint">Tap to talk to the anchor. Boop her nose for fun.</div>
 </div>
 <button id="start"><div><b>Wake up Zuzu</b><span>tap anywhere</span></div></button>
 <script>
@@ -77,115 +77,150 @@ function deviceId() {
 }
 function sstep(a, b, x) { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }
 
-/* ---------------- Zuzu's photo, pinned to a fine mesh that bends ----------------
-   Coordinates are in the 756 x 1008 photo. Her mouth is already open in the picture, so talking bends the lower
-   jaw up (closing it over her real teeth and tongue) and a little further down (opening wider). The head turns
-   and tilts around the neck, the chest breathes, and her visible eye blinks. */
-var IW = 756, IH = 1008;
-var F = { mouthX: 370, lipTop: 522, eye: [414, 334, 17, 13], nose: [352, 452], pivot: [350, 700], head: [345, 420, 235, 305], focus: [352, 470] };
+/* ---------------- the scene: a news studio, Zuzu cut out of her photo, and the anchor desk in front ----------------
+   Three layers in a 756 x 1008 scene: the studio (static), Zuzu (bending mesh), the desk (static, in front of her).
+   Zuzu's own coordinates are those of her photo (756 x 1008 layout); her cutout covers the box DOG.x0..x1, y0..y1. */
+var SW = 756, SH = 1008;
+var DOG = { x0: 130, y0: 140, x1: 570, y1: 680, P0: [352, 470], S0: [378, 505], k: .72 };
+var F = { mouthX: 370, lipTop: 522, eye: [414, 334, 17, 13], nose: [352, 452], muzzle: [360, 520], pivot: [352, 640], head: [345, 410, 220, 270], focus: [378, 480] };
 function lipLow(x) { var d = x - F.mouthX; return 594 - .008 * d * d; }
-var GX = 64, GY = 84, MESH = null;
+function toScene(x, y) { return [(x - DOG.P0[0]) * DOG.k + DOG.S0[0], (y - DOG.P0[1]) * DOG.k + DOG.S0[1]]; }
+var GX = 44, GY = 54, MESH = null;
 function buildMesh() {
-  var N = (GX + 1) * (GY + 1), base = new Float32Array(N * 2), uv = new Float32Array(N * 2), wJ = new Float32Array(N), wH = new Float32Array(N), wB = new Float32Array(N), wN = new Float32Array(N);
-  var i, j, k = 0;
+  var N = (GX + 1) * (GY + 1), A = function () { return new Float32Array(N); };
+  var base = new Float32Array(N * 2), uv = new Float32Array(N * 2), wJ = A(), wH = A(), wD = A(), wE = A(), wU = A(), wC = A(), wF = A(), side = A();
+  var i, j, k = 0, W = DOG.x1 - DOG.x0, H = DOG.y1 - DOG.y0;
   for (j = 0; j <= GY; j++) for (i = 0; i <= GX; i++, k++) {
-    var x = i / GX * IW, y = j / GY * IH;
-    base[k * 2] = x; base[k * 2 + 1] = y; uv[k * 2] = x / IW; uv[k * 2 + 1] = y / IH;
-    /* jaw: nothing above the upper lip, stretching through the open mouth, the whole lower jaw below, fading into the chest */
+    var x = DOG.x0 + i / GX * W, y = DOG.y0 + j / GY * H;
+    base[k * 2] = x; base[k * 2 + 1] = y; uv[k * 2] = i / GX; uv[k * 2 + 1] = j / GY;
+    /* lower jaw: nothing above the upper lip, stretching through the open mouth, the whole jaw and beard below */
     var lo = lipLow(x), f = 0;
-    if (y > F.lipTop) f = y < lo ? (y - F.lipTop) / (lo - F.lipTop) : y < 632 ? 1 : 1 - sstep(632, 760, y);
-    wJ[k] = f * (1 - sstep(48, 118, Math.abs(x - F.mouthX)));
-    /* head: everything inside a soft ellipse around her head moves with it */
+    if (y > F.lipTop) f = y < lo ? (y - F.lipTop) / (lo - F.lipTop) : y < 628 ? 1 : 1 - sstep(628, 690, y);
+    wJ[k] = f * (1 - sstep(52, 125, Math.abs(x - F.mouthX)));
+    /* the head (everything above the shoulders) */
     var ex = (x - F.head[0]) / F.head[2], ey = (y - F.head[1]) / F.head[3];
-    wH[k] = 1 - sstep(.82, 1.3, Math.sqrt(ex * ex + ey * ey));
-    /* chest breathing below the head */
-    wB[k] = sstep(600, 760, y) * (1 - sstep(140, 300, Math.abs(x - 360)));
-    /* nose sniff */
-    var nd = Math.hypot(x - F.nose[0], y - F.nose[1]); wN[k] = 1 - sstep(20, 70, nd);
+    wH[k] = (1 - sstep(.9, 1.35, Math.sqrt(ex * ex + ey * ey))) * (1 - sstep(610, 670, y));
+    /* "depth": the muzzle sticks out, so it shifts more when she turns or nods than the back of her head */
+    wD[k] = (1 - sstep(55, 175, Math.hypot(x - F.muzzle[0], (y - F.muzzle[1]) * 1.1))) * wH[k];
+    /* long ear fur at the sides: swings a moment behind the head */
+    var ax = Math.abs(x - F.head[0]); wE[k] = sstep(95, 185, ax) * sstep(230, 330, y) * (1 - sstep(560, 650, y)) * wH[k]; side[k] = x < F.head[0] ? -1 : 1;
+    /* the lip under the nose lifts as the mouth opens; the corners pull back */
+    wU[k] = sstep(458, 492, y) * (1 - sstep(510, 524, y)) * (1 - sstep(40, 95, Math.abs(x - F.mouthX)));
+    wC[k] = (1 - sstep(10, 60, Math.abs(y - 548))) * sstep(20, 70, Math.abs(x - F.mouthX)) * (1 - sstep(110, 150, Math.abs(x - F.mouthX)));
+    /* forehead goes the other way on a nod (the head pitches around the middle) */
+    wF[k] = (1 - sstep(250, 380, y)) * wH[k];
   }
   var idx = new Uint16Array(GX * GY * 6), t = 0;
   for (j = 0; j < GY; j++) for (i = 0; i < GX; i++) {
     var a = j * (GX + 1) + i, b = a + 1, c = a + GX + 1, d = c + 1;
     idx[t++] = a; idx[t++] = b; idx[t++] = c; idx[t++] = b; idx[t++] = d; idx[t++] = c;
   }
-  MESH = { N: N, base: base, uv: uv, wJ: wJ, wH: wH, wB: wB, wN: wN, pos: new Float32Array(N * 2), idx: idx };
+  MESH = { N: N, base: base, uv: uv, wJ: wJ, wH: wH, wD: wD, wE: wE, wU: wU, wC: wC, wF: wF, side: side, pos: new Float32Array(N * 2), idx: idx };
 }
 
-var cv = $("stage"), gl = cv.getContext("webgl", { antialias: true, premultipliedAlpha: false }), GLS = null;
-function setupGL(img) {
-  var vs = "attribute vec2 p; attribute vec2 t; uniform vec2 sc; uniform vec2 off; uniform vec2 res; varying vec2 uv;" +
-    "void main() { uv = t; vec2 s = p * sc + off; gl_Position = vec4(s.x / res.x * 2.0 - 1.0, 1.0 - s.y / res.y * 2.0, 0.0, 1.0); }";
+var cv = $("stage"), gl = cv.getContext("webgl", { antialias: true, premultipliedAlpha: false, alpha: false }), GLS = null;
+function setupGL(imgs) {
+  var vs = "attribute vec2 p; attribute vec2 t; uniform vec2 sc; uniform vec2 off; uniform vec2 res; uniform vec4 dog; varying vec2 uv;" +
+    "void main() { uv = t; vec2 q = p * dog.z + dog.xy; vec2 s = q * sc + off; gl_Position = vec4(s.x / res.x * 2.0 - 1.0, 1.0 - s.y / res.y * 2.0, 0.0, 1.0); }";
   var fs = "precision mediump float; varying vec2 uv; uniform sampler2D img; uniform vec4 eye; uniform float blink;" +
-    "void main() { vec2 q = uv; float d = length((uv - eye.xy) / eye.zw); float w = 1.0 - smoothstep(0.75, 1.3, d);" +
-    "  q.y -= blink * eye.w * 1.7 * w; gl_FragColor = vec4(texture2D(img, q).rgb, 1.0); }";
+    "void main() { vec2 q = uv; float d = length((uv - eye.xy) / eye.zw); float w = (1.0 - smoothstep(0.75, 1.3, d)) * step(0.0, eye.z);" +
+    "  q.y -= blink * eye.w * 1.7 * w; gl_FragColor = texture2D(img, q); }";
   function sh(type, src) { var o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
   var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
-  var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-  var U = {}; ["sc", "off", "res", "img", "eye", "blink"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
-  var pos = gl.createBuffer(), uvb = gl.createBuffer(), ib = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, uvb); gl.bufferData(gl.ARRAY_BUFFER, MESH.uv, gl.STATIC_DRAW);
-  var aT = gl.getAttribLocation(pr, "t"); gl.enableVertexAttribArray(aT); gl.vertexAttribPointer(aT, 2, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, pos); gl.bufferData(gl.ARRAY_BUFFER, MESH.pos.byteLength, gl.DYNAMIC_DRAW);
-  var aP = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(aP); gl.vertexAttribPointer(aP, 2, gl.FLOAT, false, 0, 0);
+  function tex(img) {
+    var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); return t;
+  }
+  var U = {}; ["sc", "off", "res", "img", "eye", "blink", "dog"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
+  var aP = gl.getAttribLocation(pr, "p"), aT = gl.getAttribLocation(pr, "t");
+  function buf(data, usage) { var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage); return b; }
+  var quad = buf(new Float32Array([0, 0, SW, 0, 0, SH, SW, SH]), gl.STATIC_DRAW), quv = buf(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  var pos = buf(MESH.pos, gl.DYNAMIC_DRAW), muv = buf(MESH.uv, gl.STATIC_DRAW), ib = gl.createBuffer();
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, MESH.idx, gl.STATIC_DRAW);
-  gl.uniform1i(U.img, 0);
-  gl.uniform4f(U.eye, F.eye[0] / IW, F.eye[1] / IH, F.eye[2] / IW, F.eye[3] / IH);
-  GLS = { U: U, pos: pos };
+  gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aT); gl.uniform1i(U.img, 0);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  var W = DOG.x1 - DOG.x0, H = DOG.y1 - DOG.y0;
+  GLS = { U: U, aP: aP, aT: aT, quad: quad, quv: quv, pos: pos, muv: muv, ib: ib, bg: tex(imgs.bg), dog: tex(imgs.dog), fg: tex(imgs.fg),
+    eye: [(F.eye[0] - DOG.x0) / W, (F.eye[1] - DOG.y0) / H, F.eye[2] / W, F.eye[3] / H] };
 }
 function fit() {
-  var dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  var dpr = Math.min(1.5, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  /* cover the screen, keeping her face centred and clear of the bubble and the buttons */
-  var s = Math.max(W / IW, H / IH) * 1.04, ox = W / 2 - F.focus[0] * s, oy = H * .5 - F.focus[1] * s;
-  ox = Math.min(0, Math.max(W - IW * s, ox)); oy = Math.min(0, Math.max(H - IH * s, oy));
+  var s = Math.max(W / SW, H / SH), ox = W / 2 - F.focus[0] * s, oy = H * .5 - F.focus[1] * s;
+  ox = Math.min(0, Math.max(W - SW * s, ox)); oy = Math.min(0, Math.max(H - SH * s, oy));
   return { W: W, H: H, s: s, ox: ox, oy: oy };
 }
 
-/* ---------------- how she moves ---------------- */
-var Z = { state: "sleep", jaw: 0, tilt: 0, tiltGoal: 0, eventAt: 6000, sniffAt: 0, lastT: 0, lvl: 0 };
+/* ---------------- how she moves ----------------
+   The head is a set of damped springs (turn, nod, tilt) chasing goals that depend on what she's doing, so moves
+   overshoot a touch and settle like a real head. Loud bits of speech kick a small nod. The ear fur follows the head
+   on slower springs. The jaw opens with the loudness of her voice. */
+function Spring(k, z) { this.x = 0; this.v = 0; this.k = k; this.c = 2 * Math.sqrt(k) * z; }
+Spring.prototype.step = function (goal, dt) { var a = this.k * (goal - this.x) - this.c * this.v; this.v += a * dt; this.x += this.v * dt; return this.x; };
+var Z = { state: "sleep", jaw: 0, lvl: 0, lvlSlow: 0, tiltGoal: 0, eventAt: 6000, sniffAt: 0, lastT: 0, nextBlink: 0, lastBlink: 0,
+  turn: new Spring(40, .55), nod: new Spring(60, .45), tilt: new Spring(30, .5), earX: new Spring(14, .3), earY: new Spring(14, .3) };
 function frame(now) {
   requestAnimationFrame(frame);
   if (!GLS) return;
-  var dt = Math.min(.1, Math.max(.004, (now - (Z.lastT || now - 16)) / 1000)); Z.lastT = now;
+  var dt = Math.min(.05, Math.max(.004, (now - (Z.lastT || now - 16)) / 1000)); Z.lastT = now;
   function ease(cur, goal, rate) { return cur + (goal - cur) * (1 - Math.exp(-rate * dt)); }
-  var t = now / 1000, talking = voicePlaying(), jawGoal, tiltGoal = 0, turn = .018 * Math.sin(t * 1.7) + .012 * Math.sin(t * .63);
+  var t = now / 1000, talking = voicePlaying(), jawGoal, turnG = 7 * Math.sin(t * .41) + 4 * Math.sin(t * 1.13 + 1), nodG = 2.5 * Math.sin(t * .67), tiltG = .035 * Math.sin(t * .31);
   if (talking) {
-    var lv = voiceLevel(); Z.lvl = ease(Z.lvl, lv, lv > Z.lvl ? 30 : 18);
-    jawGoal = -64 + 96 * Math.min(1.1, Math.max(0, (Z.lvl - .08) / .6));
-    tiltGoal = .03 * Math.sin(t * 2.3); turn += .02 * Math.sin(t * 3.1);
-  } else if (Z.state === "listening") { jawGoal = -52 + 3 * Math.sin(t * 9); tiltGoal = .16; }
-  else if (Z.state === "thinking") { jawGoal = -48; tiltGoal = -.1 + .02 * Math.sin(t * 4); }
-  else if (Z.state === "sleep") { jawGoal = -60; tiltGoal = .06; }
+    var lv = voiceLevel(); Z.lvl = ease(Z.lvl, lv, lv > Z.lvl ? 28 : 14); Z.lvlSlow = ease(Z.lvlSlow, lv, 3);
+    if (Z.lvl > .55 && Z.lvl - Z.lvlSlow > .28 && now - (Z.kickAt || 0) > 260) { Z.kickAt = now; Z.nod.v += 70 + 50 * Math.random(); Z.turn.v += (Math.random() - .5) * 90; Z.tilt.v += (Math.random() - .5) * .5; }
+    jawGoal = -66 + 92 * Math.min(1.1, Math.max(0, (Z.lvl - .08) / .62));
+    turnG *= .6; nodG = 3 + 4 * Z.lvlSlow;
+  } else if (Z.state === "listening") { jawGoal = -54 + 2 * Math.sin(t * 9); tiltG = .2; turnG = 4 * Math.sin(t * .8); nodG = -3; }
+  else if (Z.state === "thinking") { jawGoal = -50; tiltG = -.1; turnG = 14 * Math.sin(t * 1.4); nodG = -4; }
+  else if (Z.state === "sleep") { jawGoal = -60; tiltG = .1; turnG = 0; nodG = 10 + 2 * Math.sin(t * 1.2); }
   else {
     /* idle: happy panting, now and then a curious head tilt or a sniff */
-    jawGoal = -6 + 10 * Math.sin(t * 2 * Math.PI * 2.1);
-    if (now > Z.eventAt) { Z.tiltGoal = Z.tiltGoal ? 0 : (Math.random() < .5 ? -1 : 1) * (.1 + Math.random() * .06); Z.eventAt = now + (Z.tiltGoal ? 1600 : 5000 + Math.random() * 7000); if (!Z.tiltGoal && Math.random() < .5) Z.sniffAt = now; }
-    tiltGoal = Z.tiltGoal;
+    jawGoal = -8 + 11 * Math.sin(t * 2 * Math.PI * 2.1);
+    if (now > Z.eventAt) { Z.tiltGoal = Z.tiltGoal ? 0 : (Math.random() < .5 ? -1 : 1) * (.14 + Math.random() * .08); Z.eventAt = now + (Z.tiltGoal ? 1700 : 4500 + Math.random() * 7000); if (!Z.tiltGoal && Math.random() < .5) Z.sniffAt = now; }
+    tiltG += Z.tiltGoal;
   }
-  Z.jaw = ease(Z.jaw, jawGoal, talking ? (jawGoal > Z.jaw ? 22 : 16) : 9);
-  Z.tilt = ease(Z.tilt, tiltGoal, 4.5);
+  if (!talking) Z.lvl = Z.lvlSlow = 0;
+  Z.jaw = ease(Z.jaw, jawGoal, talking ? (jawGoal > Z.jaw ? 20 : 15) : 8);
+  var turn = Z.turn.step(turnG, dt), nod = Z.nod.step(nodG, dt), tilt = Z.tilt.step(tiltG, dt);
+  /* where the head carries the ear fur, and where the fur actually is (lagging) */
+  var headX = turn * .6 + tilt * -140, headY = nod * .5, earX = Z.earX.step(headX, dt), earY = Z.earY.step(headY, dt);
   var pant = Z.state === "idle" && !talking ? Math.sin(t * 2 * Math.PI * 2.1) : 0;
-  var since = now - (Z.lastBlink || 0);
-  if (now > Z.nextBlink || !Z.nextBlink) { Z.lastBlink = now; Z.nextBlink = now + 2400 + Math.random() * 3800; since = 0; }
-  var blink = Z.state === "sleep" ? 1 : Math.max(0, 1 - Math.abs(since - 85) / 85);
-  var sniff = Z.sniffAt && now - Z.sniffAt < 900 ? Math.sin((now - Z.sniffAt) / 900 * Math.PI * 6) * (1 - (now - Z.sniffAt) / 900) : 0;
+  if (!Z.nextBlink || now > Z.nextBlink) { Z.lastBlink = now; Z.nextBlink = now + 2400 + Math.random() * 3800; }
+  var since = now - Z.lastBlink, blink = Z.state === "sleep" ? 1 : Math.max(0, 1 - Math.abs(since - 85) / 85);
+  var sn = Z.sniffAt && now - Z.sniffAt < 900 ? Math.sin((now - Z.sniffAt) / 900 * Math.PI * 6) * (1 - (now - Z.sniffAt) / 900) : 0;
+  var open = Math.max(0, Math.min(1.2, (Z.jaw + 66) / 92));
   /* bend the mesh */
-  var M = MESH, P = M.pos, B = M.base, n = M.N, ang = Z.tilt + turn, ca = Math.cos(ang), sa = Math.sin(ang), px = F.pivot[0], py = F.pivot[1];
-  var bob = -2.5 * pant - (talking ? 3 * Z.lvl : 0), breathe = Z.state === "sleep" ? 3 * Math.sin(t * 1.6) : 2 * pant, J = Z.jaw;
+  var M = MESH, P = M.pos, B = M.base, n = M.N, ca = Math.cos(tilt), sa = Math.sin(tilt), px = F.pivot[0], py = F.pivot[1];
+  var bob = -2.2 * pant, breathe = Z.state === "sleep" ? 3 * Math.sin(t * 1.6) : 1.2 * Math.sin(t * 2.4);
   for (var k = 0; k < n; k++) {
-    var x = B[k * 2], y = B[k * 2 + 1], rx = x - px, ry = y - py, h = M.wH[k];
-    var dx = (ca * rx - sa * ry - rx) * h, dy = (sa * rx + ca * ry - ry) * h + bob * h + J * M.wJ[k] + breathe * M.wB[k];
-    if (sniff) { dx += (x - F.nose[0]) * .05 * sniff * M.wN[k]; dy += (y - F.nose[1]) * .05 * sniff * M.wN[k]; }
+    var x = B[k * 2], y = B[k * 2 + 1], rx = x - px, ry = y - py, h = M.wH[k], dd = M.wD[k];
+    var dx = (ca * rx - sa * ry - rx) * h + turn * (.35 * h + .9 * dd) - turn * .25 * M.wE[k] * M.side[k] * M.side[k];
+    var dy = (sa * rx + ca * ry - ry) * h + nod * (.3 * h + .8 * dd) - nod * .35 * M.wF[k] + (bob + breathe * .5) * h + Z.jaw * M.wJ[k];
+    dx += (earX - headX) * 1.3 * M.wE[k]; dy += (earY - headY) * 1.3 * M.wE[k];
+    dy -= 7 * open * M.wU[k]; dx += (x - F.mouthX) * .1 * open * M.wC[k];
+    if (sn) { dx += (x - F.nose[0]) * .05 * sn * dd; dy += (y - F.nose[1]) * .05 * sn * dd; }
     P[k * 2] = x + dx; P[k * 2 + 1] = y + dy;
   }
-  var v = fit();
-  gl.viewport(0, 0, v.W, v.H); gl.clearColor(.16, .11, .08, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.uniform2f(GLS.U.res, v.W, v.H); gl.uniform2f(GLS.U.sc, v.s, v.s); gl.uniform2f(GLS.U.off, v.ox, v.oy); gl.uniform1f(GLS.U.blink, blink);
-  gl.bindBuffer(gl.ARRAY_BUFFER, GLS.pos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, P);
-  gl.drawElements(gl.TRIANGLES, M.idx.length, gl.UNSIGNED_SHORT, 0);
+  var v = fit(), U = GLS.U;
+  gl.viewport(0, 0, v.W, v.H); gl.clearColor(.05, .1, .25, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(U.res, v.W, v.H); gl.uniform2f(U.sc, v.s, v.s); gl.uniform2f(U.off, v.ox, v.oy);
+  function quadDraw(tex) {
+    gl.uniform4f(U.dog, 0, 0, 1, 0); gl.uniform4f(U.eye, 0, 0, -1, 1); gl.uniform1f(U.blink, 0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.bindBuffer(gl.ARRAY_BUFFER, GLS.quad); gl.vertexAttribPointer(GLS.aP, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, GLS.quv); gl.vertexAttribPointer(GLS.aT, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  quadDraw(GLS.bg);
+  gl.uniform4f(U.dog, DOG.S0[0] - DOG.P0[0] * DOG.k, DOG.S0[1] - DOG.P0[1] * DOG.k, DOG.k, 0);
+  gl.uniform4f(U.eye, GLS.eye[0], GLS.eye[1], GLS.eye[2], GLS.eye[3]); gl.uniform1f(U.blink, blink);
+  gl.bindTexture(gl.TEXTURE_2D, GLS.dog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, GLS.pos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, P); gl.vertexAttribPointer(GLS.aP, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, GLS.muv); gl.vertexAttribPointer(GLS.aT, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, GLS.ib); gl.drawElements(gl.TRIANGLES, M.idx.length, gl.UNSIGNED_SHORT, 0);
+  quadDraw(GLS.fg);
   Z.view = v;
   updateBubble();
 }
@@ -375,19 +410,23 @@ var GREET = ["Hi! Hi! HI! Is it walk time? Please say it's walk time.", "You're 
 function onStageTap(e) {
   nvUnlock();
   var v = Z.view; if (!v || BUSY || REC) return;
-  var r = cv.getBoundingClientRect(), dpr = cv.width / r.width, x = ((e.clientX - r.left) * dpr - v.ox) / v.s, y = ((e.clientY - r.top) * dpr - v.oy) / v.s;
+  var r = cv.getBoundingClientRect(), dpr = cv.width / r.width, sx = ((e.clientX - r.left) * dpr - v.ox) / v.s, sy = ((e.clientY - r.top) * dpr - v.oy) / v.s;
+  var x = (sx - DOG.S0[0]) / DOG.k + DOG.P0[0], y = (sy - DOG.S0[1]) / DOG.k + DOG.P0[1];
   if (Math.hypot(x - F.nose[0], y - F.nose[1]) < 90) { Z.sniffAt = performance.now(); say(BOOPS[Math.floor(Math.random() * BOOPS.length)]); }
-  else if (Math.hypot(x - F.head[0], (y - F.head[1]) * .8) < 260) { Z.tiltGoal = (Math.random() < .5 ? -1 : 1) * .14; Z.eventAt = performance.now() + 1400; }
+  else if (Math.hypot(x - F.head[0], (y - F.head[1]) * .8) < 240) { Z.tilt.v += (Math.random() < .5 ? -1 : 1) * 1.2; Z.nod.v -= 40; }
 }
 
 /* ---------------- start ---------------- */
-var img = new Image();
-img.onload = function () {
-  buildMesh();
-  try { setupGL(img); } catch (e) { document.body.insertAdjacentHTML("beforeend", "<p style='color:#fff;position:fixed;top:40%;width:100%;text-align:center'>This phone can't draw Zuzu (no WebGL).</p>"); }
-  requestAnimationFrame(frame);
-};
-img.src = "zuzu.jpg";
+var IMGS = {}, left = 3;
+["bg", "dog", "fg"].forEach(function (name) {
+  var im = new Image();
+  im.onload = function () { IMGS[name] = im; if (--left) return;
+    buildMesh();
+    try { setupGL(IMGS); } catch (e) { document.body.insertAdjacentHTML("beforeend", "<p style='color:#fff;position:fixed;top:40%;width:100%;text-align:center'>This phone can't draw Zuzu (no WebGL).</p>"); }
+    requestAnimationFrame(frame);
+  };
+  im.src = "zuzu/" + name + (name === "bg" ? ".jpg" : ".webp");
+});
 nvCheck();
 if (window.speechSynthesis) speechSynthesis.getVoices();
 $("start").addEventListener("click", function () {
