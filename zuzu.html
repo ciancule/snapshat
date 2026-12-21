@@ -67,6 +67,7 @@
     <div style="width:44px"></div>
   </div>
   <div class="hint" id="hint">Tap to talk to the anchor. Boop her nose for fun.</div>
+  <div class="hint" id="vnote" style="font-size:.72rem;opacity:.7">checking voice...</div>
 </div>
 <button id="start"><div><b>Wake up Zuzu</b><span>tap anywhere</span></div></button>
 <script>
@@ -130,13 +131,14 @@ function setupGL(imgs) {
   var vs = "attribute vec2 p; attribute vec2 t; uniform vec2 sc; uniform vec2 off; uniform vec2 res; uniform vec4 dog; varying vec2 uv;" +
     "void main() { uv = t; vec2 q = p * dog.z + dog.xy; vec2 s = q * sc + off; gl_Position = vec4(s.x / res.x * 2.0 - 1.0, 1.0 - s.y / res.y * 2.0, 0.0, 1.0); }";
   var fs = ["precision mediump float; varying vec2 uv; uniform sampler2D img; uniform vec4 eye1; uniform vec4 eye2; uniform float blink;",
-    "uniform float mode; uniform float part; uniform vec4 box; uniform vec3 mouth;",
+    "uniform float mode; uniform float part; uniform vec4 box; uniform vec3 mouth; uniform float mopen;",
     "vec2 lid(vec2 q, vec4 e) { float d = length((uv - e.xy) / e.zw); float w = (1.0 - smoothstep(0.75, 1.3, d)) * step(0.0, e.z); q.y -= blink * e.w * 1.7 * w; return q; }",
     "void main() {",
     "  if (mode > 0.5) {",
-    "    float v = uv.y, ax = abs(uv.x - 0.5) * 2.0;",
-    "    vec3 c = mix(vec3(0.1, 0.03, 0.04), vec3(0.66, 0.3, 0.33), smoothstep(0.5, 1.0, v) * (1.0 - smoothstep(0.55, 0.95, ax)));",
-    "    c *= 1.0 - 0.5 * smoothstep(0.6, 1.0, ax); gl_FragColor = vec4(c, 1.0); return; }",
+    "    float ax = abs(uv.x - 0.5) * 2.0;",
+    "    vec2 m = vec2(0.1 + uv.x * 0.8, 0.93 - (1.0 - uv.y) * 0.8 * clamp(mopen, 0.3, 1.0));",
+    "    vec3 c = texture2D(img, m).rgb * (1.0 - 0.45 * smoothstep(0.65, 1.0, ax)) * (0.75 + 0.25 * uv.y);",
+    "    gl_FragColor = vec4(c, 1.0); return; }",
     "  if (part > 0.5) { vec2 ph = box.xy + uv * box.zw; float d = ph.x - mouth.x; float yc = mouth.y - mouth.z * d * d;",
     "    if (part < 1.5 && ph.y > yc) discard; if (part > 1.5 && ph.y <= yc) discard; }",
     "  gl_FragColor = texture2D(img, lid(lid(uv, eye1), eye2)); }"].join("\n");
@@ -148,14 +150,14 @@ function setupGL(imgs) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); return t;
   }
-  var U = {}; ["sc", "off", "res", "img", "eye1", "eye2", "blink", "dog", "mode", "part", "box", "mouth"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
+  var U = {}; ["sc", "off", "res", "img", "eye1", "eye2", "blink", "dog", "mode", "part", "box", "mouth", "mopen"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
   var aP = gl.getAttribLocation(pr, "p"), aT = gl.getAttribLocation(pr, "t");
   function buf(data, usage) { var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage); return b; }
   function ibuf(data) { var b = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; }
   var W = DOG.x1 - DOG.x0, H = DOG.y1 - DOG.y0;
   GLS = { U: U, aP: aP, aT: aT, quad: buf(new Float32Array([0, 0, SW, 0, 0, SH, SW, SH]), gl.STATIC_DRAW), quv: buf(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW),
     pos: buf(MESH.up, gl.DYNAMIC_DRAW), muv: buf(MESH.uv, gl.STATIC_DRAW), ib: ibuf(MESH.idx), sPos: buf(MESH.sPos, gl.DYNAMIC_DRAW), sUV: buf(MESH.sUV, gl.STATIC_DRAW), sIb: ibuf(MESH.sIdx),
-    bg: tex(imgs.bg), dog: tex(imgs.dog), fg: tex(imgs.fg), eyes: F.eyes.map(function (e) { return [(e[0] - DOG.x0) / W, (e[1] - DOG.y0) / H, e[2] / W, e[3] / H]; }) };
+    bg: tex(imgs.bg), dog: tex(imgs.dog), fg: tex(imgs.fg), mouth: tex(imgs.mouth), eyes: F.eyes.map(function (e) { return [(e[0] - DOG.x0) / W, (e[1] - DOG.y0) / H, e[2] / W, e[3] / H]; }) };
   gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aT); gl.uniform1i(U.img, 0);
   gl.uniform4f(U.box, DOG.x0, DOG.y0, W, H); gl.uniform3f(U.mouth, F.mouth[0], F.mouth[1], F.mouth[2]);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -247,7 +249,7 @@ function frame(now) {
   quadDraw(GLS.bg);
   gl.uniform4f(U.dog, DOG.S0[0] - DOG.P0[0] * DOG.k, DOG.S0[1] - DOG.P0[1] * DOG.k, DOG.k, 0);
   if (open) {
-    gl.uniform1f(U.mode, 1); gl.bindBuffer(gl.ARRAY_BUFFER, GLS.sPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.sPos);
+    gl.uniform1f(U.mode, 1); gl.uniform1f(U.mopen, MV.J / 32); gl.bindTexture(gl.TEXTURE_2D, GLS.mouth); gl.bindBuffer(gl.ARRAY_BUFFER, GLS.sPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.sPos);
     attribs(GLS.sPos, GLS.sUV); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, GLS.sIb); gl.drawElements(gl.TRIANGLES, M.sIdx.length, gl.UNSIGNED_SHORT, 0);
   }
   gl.uniform1f(U.mode, 0); gl.uniform1f(U.blink, blink);
@@ -265,9 +267,19 @@ function frame(now) {
 /* ---------------- Bella's voice from the Dad-bot server (Kokoro on Dad's computer) ---------------- */
 var NV = { AC: window.AudioContext || window.webkitAudioContext, ctx: null, an: null, data: null, server: null, cache: {}, keys: [], peak: .05, cur: null, off: load("zuzu-voice") === "off" };
 function nvCheck() {
-  if (!DADBOT_URL) { NV.server = false; return; }
-  fetch(DADBOT_URL.replace(/\/+$/, "") + "/health").then(function (r) { return r.json(); })
-    .then(function (j) { NV.server = j.voice === true; }).catch(function () { NV.server = false; });
+  if (!DADBOT_URL) { NV.server = false; voiceNote(); return; }
+  fetch(DADBOT_URL.replace(/\/+$/, "") + "/health", { cache: "no-store" }).then(function (r) { return r.json(); })
+    .then(function (j) { NV.server = j.voice === true; NV.why = j.voice === true ? "" : "Dad's server is up, but its voice isn't"; })
+    .catch(function () { NV.server = false; NV.why = "can't reach Dad's server"; }).then(voiceNote);
+}
+function voiceNote() {
+  var t = NV.off ? "voice off" : NV.server === true ? "voice: Dad's server" : NV.server === false ? "voice: phone (" + (NV.why || "server voice unavailable") + ")" : "checking voice...";
+  $("vnote").textContent = t;
+}
+function phoneUnlock(word) {
+  /* iPhone only lets a page talk if its first words start inside a tap */
+  if (!window.speechSynthesis || PH.unlocked) return;
+  try { var u = new SpeechSynthesisUtterance(word || "Woof!"); u.rate = 1.1; u.pitch = 1.3; speechSynthesis.speak(u); PH.unlocked = true; } catch (e) {}
 }
 function nvSession(type) { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch (e) {} }
 function nvUnlock() {
@@ -299,7 +311,7 @@ function nvFetch(text) {
   if (NV.cache[text]) return NV.cache[text];
   var p = fetch(DADBOT_URL.replace(/\/+$/, "") + "/tts", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ device: deviceId(), mood: "dog", who: "teen", text: text }) })
-    .then(function (r) { if (r.status === 503) NV.server = false; if (!r.ok) throw new Error("voice " + r.status);
+    .then(function (r) { if (r.status === 503) { NV.server = false; NV.why = "server voice is off"; voiceNote(); } if (!r.ok) throw new Error("voice " + r.status);
       var rate = parseFloat(r.headers.get("X-Playback-Rate")) || 1; return r.arrayBuffer().then(function (ab) { return { ab: ab, rate: Math.min(1.3, Math.max(1, rate)) }; }); })
     .then(function (o) { return new Promise(function (ok, bad) { var d = NV.ctx.decodeAudioData(o.ab, function (b) { ok({ buf: b, rate: o.rate }); }, bad); if (d && d.catch) d.catch(function () {}); }); });
   NV.cache[text] = p; NV.keys.push(text); while (NV.keys.length > 20) delete NV.cache[NV.keys.shift()];
@@ -319,6 +331,7 @@ function say(text, chunks) {
   BUB.cur = sp; BUB.text = text;
   if (NV.off || !NV.ctx) { sp.silent = true; sp.started = true; return; }
   if (NV.server !== true) { phoneSay(sp); return; }
+  NV.lastTry = sp;
   var list = chunks && chunks.length ? chunks : nvSplit(text), off = 0;
   list.forEach(function (c) { var k = text.indexOf(c, off); if (k < 0) k = off; sp.segs.push({ c0: k, len: c.length }); off = k + c.length; });
   NV.cur = sp; nvSession("playback");
@@ -338,7 +351,7 @@ function say(text, chunks) {
       play(i + 1);
     }, function () {
       if (NV.cur !== sp) return;
-      if (!sp.started) { NV.cur = null; clearTimeout(sp.timer); phoneSay(sp); } else { sp.segs.length = sp.queued; }
+      if (!sp.started) { NV.cur = null; clearTimeout(sp.timer); NV.why = NV.why || "voice request failed"; phoneSay(sp); } else { sp.segs.length = sp.queued; }
     });
   })(0);
 }
@@ -422,7 +435,7 @@ function send(text) {
   }
 }
 function listen() {
-  nvUnlock();
+  nvUnlock(); if (NV.server !== true) phoneUnlock("Woof?");
   if (REC) { try { REC.stop(); } catch (e) {} return; }
   if (BUSY) return;
   if (!SR) { showType(true); return; }
@@ -472,20 +485,21 @@ function placeTicker(v) {
 }
 
 /* ---------------- start ---------------- */
-var IMGS = {}, left = 3;
-["bg", "dog", "fg"].forEach(function (name) {
+var IMGS = {}, left = 4;
+["bg", "dog", "fg", "mouth"].forEach(function (name) {
   var im = new Image();
   im.onload = function () { IMGS[name] = im; if (--left) return;
     buildMesh();
     try { setupGL(IMGS); } catch (e) { document.body.insertAdjacentHTML("beforeend", "<p style='color:#fff;position:fixed;top:40%;width:100%;text-align:center'>This phone can't draw Zuzu (no WebGL).</p>"); }
     requestAnimationFrame(frame);
   };
-  im.src = "zuzu/" + name + (name === "bg" ? ".jpg" : ".webp");
+  im.src = "zuzu/" + name + (name === "bg" || name === "mouth" ? ".jpg" : ".webp");
 });
 nvCheck();
 if (window.speechSynthesis) speechSynthesis.getVoices();
 $("start").addEventListener("click", function () {
   $("start").hidden = true; nvUnlock(); Z.state = "idle"; setStatus("happy");
+  if (NV.server !== true) phoneUnlock("Woof!");
   setTimeout(function () { say(GREET[Math.floor(Math.random() * GREET.length)]); }, NV.server === null ? 900 : 200);
 });
 $("mic").addEventListener("click", listen);
@@ -494,7 +508,8 @@ $("typeForm").addEventListener("submit", function (e) { e.preventDefault(); nvUn
 cv.addEventListener("click", onStageTap);
 var vb = $("voiceBtn"); vb.setAttribute("aria-pressed", NV.off ? "false" : "true");
 vb.addEventListener("click", function () {
-  nvUnlock(); NV.off = !NV.off; store("zuzu-voice", NV.off ? "off" : "on"); vb.setAttribute("aria-pressed", NV.off ? "false" : "true");
+  nvUnlock(); NV.off = !NV.off; store("zuzu-voice", NV.off ? "off" : "on"); vb.setAttribute("aria-pressed", NV.off ? "false" : "true"); voiceNote();
+  if (!NV.off && NV.server !== true) phoneUnlock("Woof!");
   if (NV.off) hush(); else say("Woof! I can talk again.");
 });
 document.addEventListener("visibilitychange", function () { if (document.hidden) { hush(); if (REC) try { REC.abort(); } catch (e) {} } });
