@@ -54,7 +54,8 @@
 <canvas id="stage" aria-label="Zuzu, the talking dog"></canvas>
 <div class="top">
   <div class="name">Zuzu <small id="status">napping</small></div>
-  <button class="iconbtn" id="voiceBtn" aria-pressed="true" aria-label="Zuzu's voice on/off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+  <span style="display:flex;gap:8px"><button class="iconbtn" id="sketchBtn" aria-label="Pencil sketch look" style="font-size:20px">P</button>
+  <button class="iconbtn" id="voiceBtn" aria-pressed="true" aria-label="Zuzu's voice on/off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button></span>
 </div>
 <div id="bubble" aria-live="polite"></div>
 <div id="ticker" aria-hidden="true"><div id="crawl"></div></div>
@@ -117,31 +118,44 @@ function buildMesh() {
     sPos: new Float32Array((STRIP + 1) * 4), sUV: sUV, sIdx: new Uint16Array(sIdx) };
 }
 function weights(x, y) {
-  var ex = (x - F.head[0]) / F.head[2], ey = (y - F.head[1]) / F.head[3], h = (1 - sstep(.9, 1.3, Math.sqrt(ex * ex + ey * ey))) * (1 - sstep(630, 690, y));
-  var d = (1 - sstep(50, 170, Math.hypot(x - F.muzzle[0], (y - F.muzzle[1]) * 1.1))) * h;
-  var ax = Math.abs(x - F.head[0]), e = sstep(105, 185, ax) * sstep(330, 420, y) * (1 - sstep(560, 640, y)) * h;
+  /* the head moves as one solid piece above the neck; only the neck stretches */
+  var h = 1 - sstep(600, 668, y);
+  var d = (1 - sstep(40, 140, Math.hypot(x - F.muzzle[0], (y - F.muzzle[1]) * 1.1))) * h;
+  var ax = Math.abs(x - F.head[0]), e = sstep(120, 195, ax) * sstep(360, 440, y) * (1 - sstep(560, 630, y)) * h;
   return { h: h, d: d, e: e, f: (1 - sstep(320, 420, y)) * h, side: x < F.head[0] ? -1 : 1 };
 }
 /* how far the jaw moves a point (lower half) and how far the upper lip lifts (upper half) */
 function jawW(x, y) { return (1 - sstep(F.mw * .35, F.mw * 1.2, Math.abs(x - F.mouth[0]))) * (1 - sstep(640, 690, y)); }
 function lipW(x, y) { var c = mouthY(x); return (1 - sstep(F.mw * .3, F.mw * 1.1, Math.abs(x - F.mouth[0]))) * (y >= c ? 1 : 1 - sstep(0, 34, c - y)); }
 
+var SKETCH = load("zuzu-sketch") === "on";
 var cv = $("stage"), gl = cv.getContext("webgl", { antialias: true, premultipliedAlpha: false, alpha: false }), GLS = null;
 function setupGL(imgs) {
   var vs = "attribute vec2 p; attribute vec2 t; uniform vec2 sc; uniform vec2 off; uniform vec2 res; uniform vec4 dog; varying vec2 uv;" +
     "void main() { uv = t; vec2 q = p * dog.z + dog.xy; vec2 s = q * sc + off; gl_Position = vec4(s.x / res.x * 2.0 - 1.0, 1.0 - s.y / res.y * 2.0, 0.0, 1.0); }";
   var fs = ["precision mediump float; varying vec2 uv; uniform sampler2D img; uniform vec4 eye1; uniform vec4 eye2; uniform float blink;",
-    "uniform float mode; uniform float part; uniform vec4 box; uniform vec3 mouth; uniform float mopen;",
+    "uniform float mode; uniform float part; uniform vec4 box; uniform vec3 mouth; uniform float mopen; uniform float sketch; uniform vec2 texel;",
+    "float lum(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }",
+    "vec4 look(vec2 q, vec4 c) {",
+    "  if (sketch < 0.5) return c;",
+    "  float gx = lum(texture2D(img, q + vec2(texel.x, 0.0)).rgb) - lum(texture2D(img, q - vec2(texel.x, 0.0)).rgb);",
+    "  float gy = lum(texture2D(img, q + vec2(0.0, texel.y)).rgb) - lum(texture2D(img, q - vec2(0.0, texel.y)).rgb);",
+    "  float l = lum(c.rgb), e = clamp(length(vec2(gx, gy)) * 5.5, 0.0, 0.9);",
+    "  vec2 f = gl_FragCoord.xy; float h1 = step(0.55, fract((f.x + f.y) * 0.17)), h2 = step(0.55, fract((f.x - f.y) * 0.17));",
+    "  float tone = 1.0 - (1.0 - smoothstep(0.25, 0.6, l)) * 0.35 * h1 - (1.0 - smoothstep(0.08, 0.32, l)) * 0.35 * h2;",
+    "  float g = clamp((0.42 + 0.62 * l) * tone * (1.0 - e), 0.0, 1.0);",
+    "  vec3 paper = vec3(0.97, 0.95, 0.9), ink = vec3(0.22, 0.2, 0.24);",
+    "  return vec4(mix(ink, paper, g) * mix(vec3(1.0), c.rgb / max(0.2, l + 0.05), 0.22), c.a); }",
     "vec2 lid(vec2 q, vec4 e) { float d = length((uv - e.xy) / e.zw); float w = (1.0 - smoothstep(0.75, 1.3, d)) * step(0.0, e.z); q.y -= blink * e.w * 1.7 * w; return q; }",
     "void main() {",
     "  if (mode > 0.5) {",
     "    float ax = abs(uv.x - 0.5) * 2.0;",
     "    vec2 m = vec2(0.1 + uv.x * 0.8, 0.93 - (1.0 - uv.y) * 0.8 * clamp(mopen, 0.3, 1.0));",
     "    vec3 c = texture2D(img, m).rgb * (1.0 - 0.45 * smoothstep(0.65, 1.0, ax)) * (0.75 + 0.25 * uv.y);",
-    "    gl_FragColor = vec4(c, 1.0); return; }",
+    "    gl_FragColor = look(m, vec4(c, 1.0)); return; }",
     "  if (part > 0.5) { vec2 ph = box.xy + uv * box.zw; float d = ph.x - mouth.x; float yc = mouth.y - mouth.z * d * d;",
     "    if (part < 1.5 && ph.y > yc) discard; if (part > 1.5 && ph.y <= yc) discard; }",
-    "  gl_FragColor = texture2D(img, lid(lid(uv, eye1), eye2)); }"].join("\n");
+    "  vec2 q = lid(lid(uv, eye1), eye2); gl_FragColor = look(q, texture2D(img, q)); }"].join("\n");
   function sh(type, src) { var o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
   var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
   function tex(img) {
@@ -150,7 +164,7 @@ function setupGL(imgs) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); return t;
   }
-  var U = {}; ["sc", "off", "res", "img", "eye1", "eye2", "blink", "dog", "mode", "part", "box", "mouth", "mopen"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
+  var U = {}; ["sc", "off", "res", "img", "eye1", "eye2", "blink", "dog", "mode", "part", "box", "mouth", "mopen", "sketch", "texel"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
   var aP = gl.getAttribLocation(pr, "p"), aT = gl.getAttribLocation(pr, "t");
   function buf(data, usage) { var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage); return b; }
   function ibuf(data) { var b = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; }
@@ -177,14 +191,24 @@ function fit() {
 function Spring(k, z) { this.x = 0; this.v = 0; this.k = k; this.c = 2 * Math.sqrt(k) * z; }
 Spring.prototype.step = function (goal, dt) { var a = this.k * (goal - this.x) - this.c * this.v; this.v += a * dt; this.x += this.v * dt; return this.x; };
 var Z = { state: "sleep", jaw: 0, lvl: 0, lvlSlow: 0, tiltGoal: 0, eventAt: 6000, sniffAt: 0, pantUntil: 0, lastT: 0, nextBlink: 0, lastBlink: 0,
-  turn: new Spring(40, .55), nod: new Spring(60, .45), tilt: new Spring(30, .5), earX: new Spring(14, .3), earY: new Spring(14, .3) };
+  turn: new Spring(95, .82), nod: new Spring(110, .78), tilt: new Spring(70, .85), earX: new Spring(22, .35), earY: new Spring(22, .35),
+  pose: { turn: 0, nod: 0, tilt: 0 }, poseAt: 0 };
+/* like a real dog: glance somewhere quickly, then hold still, then glance again */
+function newPose(now, mode) {
+  var P = Z.pose, r = Math.random;
+  if (mode === "listen") { P.turn = (r() - .5) * 6; P.nod = -2 - r() * 2; P.tilt = (Z.pose.tilt >= 0 ? 1 : -1) * (.15 + r() * .05); Z.poseAt = now + 1800 + r() * 2200; return; }
+  if (mode === "talk") { P.turn = (r() - .5) * 10; P.nod = 1 + r() * 3; P.tilt = (r() - .5) * .08; Z.poseAt = now + 900 + r() * 1600; return; }
+  if (r() < .22) { P.tilt = (r() < .5 ? -1 : 1) * (.14 + r() * .07); P.turn = (r() - .5) * 6; P.nod = -2; Z.poseAt = now + 1400 + r() * 900; return; }
+  P.turn = (r() - .5) * 22; P.nod = (r() - .5) * 7; P.tilt = (r() - .5) * .07; Z.poseAt = now + 1300 + r() * 2600;
+  if (r() < .25) Z.sniffAt = now + 200; else if (r() < .2) Z.pantUntil = now + 2400;
+}
 var MV = {};
 function disp(x, y, w, lower) {
   /* where a point of her photo goes this frame; w = its precomputed weights */
   var rx = x - F.pivot[0], ry = y - F.pivot[1], h = w.h, dd = w.d;
-  var dx = (MV.ca * rx - MV.sa * ry - rx) * h + MV.turn * (.35 * h + .9 * dd);
-  var dy = (MV.sa * rx + MV.ca * ry - ry) * h + MV.nod * (.3 * h + .8 * dd) - MV.nod * .35 * w.f + MV.bob * h;
-  dx += MV.earDX * 1.3 * w.e; dy += MV.earDY * 1.3 * w.e;
+  var dx = (MV.ca * rx - MV.sa * ry - rx) * h + MV.turn * (h + .22 * dd);
+  var dy = (MV.sa * rx + MV.ca * ry - ry) * h + MV.nod * (h + .18 * dd) - MV.nod * .1 * w.f + MV.bob * h;
+  dx += MV.earDX * .7 * w.e; dy += MV.earDY * .7 * w.e;
   if (lower) dy += MV.J * jawW(x, y); else dy -= MV.J * .16 * lipW(x, y);
   if (MV.sn) { dx += (x - F.nose[0]) * .05 * MV.sn * dd; dy += (y - F.nose[1]) * .05 * MV.sn * dd; }
   return [x + dx, y + dy];
@@ -194,31 +218,26 @@ function frame(now) {
   if (!GLS) return;
   var dt = Math.min(.05, Math.max(.004, (now - (Z.lastT || now - 16)) / 1000)); Z.lastT = now;
   function ease(cur, goal, rate) { return cur + (goal - cur) * (1 - Math.exp(-rate * dt)); }
-  var t = now / 1000, talking = voicePlaying(), jawGoal = 0, turnG = 7 * Math.sin(t * .41) + 4 * Math.sin(t * 1.13 + 1), nodG = 2.5 * Math.sin(t * .67), tiltG = .035 * Math.sin(t * .31);
+  var t = now / 1000, talking = voicePlaying(), jawGoal = 0;
+  var mode = talking ? "talk" : Z.state === "listening" ? "listen" : Z.state;
+  if (mode !== Z.lastMode) { Z.lastMode = mode; Z.poseAt = 0; }
+  if ((mode === "idle" || mode === "talk" || mode === "listen") && now > Z.poseAt) newPose(now, mode);
+  var turnG = Z.pose.turn, nodG = Z.pose.nod, tiltG = Z.pose.tilt;
   if (talking) {
     var lv = voiceLevel(); Z.lvl = ease(Z.lvl, lv, lv > Z.lvl ? 28 : 14); Z.lvlSlow = ease(Z.lvlSlow, lv, 3);
-    if (Z.lvl > .55 && Z.lvl - Z.lvlSlow > .28 && now - (Z.kickAt || 0) > 260) { Z.kickAt = now; Z.nod.v += 70 + 50 * Math.random(); Z.turn.v += (Math.random() - .5) * 90; Z.tilt.v += (Math.random() - .5) * .5; }
-    jawGoal = 32 * Math.min(1.1, Math.max(0, (Z.lvl - .1) / .62));
-    turnG *= .6; nodG = 3 + 4 * Z.lvlSlow;
-  } else if (Z.state === "listening") { tiltG = .2; turnG = 4 * Math.sin(t * .8); nodG = -3; }
-  else if (Z.state === "thinking") { tiltG = -.1; turnG = 14 * Math.sin(t * 1.4); nodG = -4; }
-  else if (Z.state === "sleep") { tiltG = .1; turnG = 0; nodG = 10 + 2 * Math.sin(t * 1.2); }
-  else {
-    /* idle: a curious head tilt, a sniff, or a little happy pant now and then */
-    if (now > Z.eventAt) {
-      Z.tiltGoal = Z.tiltGoal ? 0 : (Math.random() < .5 ? -1 : 1) * (.14 + Math.random() * .08); Z.eventAt = now + (Z.tiltGoal ? 1700 : 4500 + Math.random() * 7000);
-      if (!Z.tiltGoal) { var r = Math.random(); if (r < .35) Z.sniffAt = now; else if (r < .7) Z.pantUntil = now + 2600; }
-    }
-    tiltG += Z.tiltGoal;
-    if (now < Z.pantUntil) jawGoal = 9 + 7 * Math.sin(t * 2 * Math.PI * 2.2);
-  }
+    /* emphasis: a small nod on a stressed syllable, as people (and talking dogs) do */
+    if (Z.lvl > .6 && Z.lvl - Z.lvlSlow > .3 && now - (Z.kickAt || 0) > 380) { Z.kickAt = now; Z.nod.v += 32 + 22 * Math.random(); Z.tilt.v += (Math.random() - .5) * .25; }
+    jawGoal = 30 * Math.min(1.1, Math.max(0, (Z.lvl - .1) / .62));
+  } else if (Z.state === "thinking") { tiltG = -.08; turnG = 10; nodG = -3; }
+  else if (Z.state === "sleep") { tiltG = .1; turnG = 0; nodG = 9 + 1.5 * Math.sin(t * 1.2); }
+  else if (Z.state === "idle" && now < Z.pantUntil) jawGoal = 8 + 6 * Math.sin(t * 2 * Math.PI * 2.1);
   if (!talking) Z.lvl = Z.lvlSlow = 0;
-  Z.jaw = ease(Z.jaw, jawGoal, talking ? (jawGoal > Z.jaw ? 20 : 15) : 8);
+  Z.jaw = ease(Z.jaw, jawGoal, talking ? (jawGoal > Z.jaw ? 24 : 16) : 9);
   var turn = Z.turn.step(turnG, dt), nod = Z.nod.step(nodG, dt), tilt = Z.tilt.step(tiltG, dt);
   var headX = turn * .6 + tilt * -140, headY = nod * .5, earX = Z.earX.step(headX, dt), earY = Z.earY.step(headY, dt);
   if (!Z.nextBlink || now > Z.nextBlink) { Z.lastBlink = now; Z.nextBlink = now + 2400 + Math.random() * 3800; }
   var since = now - Z.lastBlink, blink = Z.state === "sleep" ? 1 : Math.max(0, 1 - Math.abs(since - 85) / 85);
-  MV = { ca: Math.cos(tilt), sa: Math.sin(tilt), turn: turn, nod: nod, bob: (Z.state === "sleep" ? 3 * Math.sin(t * 1.6) : 1.2 * Math.sin(t * 2.4)) * .5,
+  MV = { ca: Math.cos(tilt), sa: Math.sin(tilt), turn: turn, nod: nod, bob: Z.state === "sleep" ? 1.5 * Math.sin(t * 1.6) : .6 * Math.sin(t * 1.9),
     earDX: earX - headX, earDY: earY - headY, J: Math.max(0, Z.jaw),
     sn: Z.sniffAt && now - Z.sniffAt < 900 ? Math.sin((now - Z.sniffAt) / 900 * Math.PI * 6) * (1 - (now - Z.sniffAt) / 900) : 0 };
   /* bend the mesh: the upper half and the lower half (they differ only around the jaw) */
@@ -242,18 +261,21 @@ function frame(now) {
     gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.vertexAttribPointer(GLS.aP, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, tb); gl.vertexAttribPointer(GLS.aT, 2, gl.FLOAT, false, 0, 0);
   }
+  gl.uniform1f(U.sketch, SKETCH ? 1 : 0);
   function quadDraw(tex) {
+    gl.uniform2f(U.texel, 1 / 1134, 1 / 1512);
     gl.uniform4f(U.dog, 0, 0, 1, 0); gl.uniform4f(U.eye1, 0, 0, -1, 1); gl.uniform4f(U.eye2, 0, 0, -1, 1); gl.uniform1f(U.blink, 0); gl.uniform1f(U.mode, 0); gl.uniform1f(U.part, 0);
     gl.bindTexture(gl.TEXTURE_2D, tex); attribs(GLS.quad, GLS.quv); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   quadDraw(GLS.bg);
   gl.uniform4f(U.dog, DOG.S0[0] - DOG.P0[0] * DOG.k, DOG.S0[1] - DOG.P0[1] * DOG.k, DOG.k, 0);
   if (open) {
-    gl.uniform1f(U.mode, 1); gl.uniform1f(U.mopen, MV.J / 32); gl.bindTexture(gl.TEXTURE_2D, GLS.mouth); gl.bindBuffer(gl.ARRAY_BUFFER, GLS.sPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.sPos);
+    gl.uniform1f(U.mode, 1); gl.uniform2f(U.texel, 1 / 216, 1 / 170); gl.uniform1f(U.mopen, MV.J / 32); gl.bindTexture(gl.TEXTURE_2D, GLS.mouth); gl.bindBuffer(gl.ARRAY_BUFFER, GLS.sPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.sPos);
     attribs(GLS.sPos, GLS.sUV); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, GLS.sIb); gl.drawElements(gl.TRIANGLES, M.sIdx.length, gl.UNSIGNED_SHORT, 0);
   }
   gl.uniform1f(U.mode, 0); gl.uniform1f(U.blink, blink);
   gl.uniform4f(U.eye1, GLS.eyes[0][0], GLS.eyes[0][1], GLS.eyes[0][2], GLS.eyes[0][3]); gl.uniform4f(U.eye2, GLS.eyes[1][0], GLS.eyes[1][1], GLS.eyes[1][2], GLS.eyes[1][3]);
+  gl.uniform2f(U.texel, 1 / 645, 1 / 660);
   gl.bindTexture(gl.TEXTURE_2D, GLS.dog); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, GLS.ib);
   [[M.up, 1], [M.lo, 2]].forEach(function (pp) {
     gl.uniform1f(U.part, pp[1]); gl.bindBuffer(gl.ARRAY_BUFFER, GLS.pos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pp[0]);
@@ -464,7 +486,7 @@ function onStageTap(e) {
   var r = cv.getBoundingClientRect(), dpr = cv.width / r.width, sx = ((e.clientX - r.left) * dpr - v.ox) / v.s, sy = ((e.clientY - r.top) * dpr - v.oy) / v.s;
   var x = (sx - DOG.S0[0]) / DOG.k + DOG.P0[0], y = (sy - DOG.S0[1]) / DOG.k + DOG.P0[1];
   if (Math.hypot(x - F.nose[0], y - F.nose[1]) < 90) { Z.sniffAt = performance.now(); say(BOOPS[Math.floor(Math.random() * BOOPS.length)]); }
-  else if (Math.hypot(x - F.head[0], (y - F.head[1]) * .8) < 240) { Z.tilt.v += (Math.random() < .5 ? -1 : 1) * 1.2; Z.nod.v -= 40; }
+  else if (Math.hypot(x - F.head[0], (y - F.head[1]) * .8) < 240) { Z.pose.tilt = (Math.random() < .5 ? -1 : 1) * .18; Z.pose.nod = -3; Z.poseAt = performance.now() + 1500; }
 }
 
 /* ---------------- the news crawl, laid over the white bar of the BREAKING banner ---------------- */
@@ -506,6 +528,8 @@ $("mic").addEventListener("click", listen);
 $("kbBtn").addEventListener("click", function () { nvUnlock(); showType(!$("typeForm").classList.contains("show")); });
 $("typeForm").addEventListener("submit", function (e) { e.preventDefault(); nvUnlock(); var v = $("typeIn").value; $("typeIn").value = ""; send(v); });
 cv.addEventListener("click", onStageTap);
+var skb = $("sketchBtn"); skb.textContent = "\u270f\ufe0f"; skb.style.opacity = SKETCH ? 1 : .6;
+skb.addEventListener("click", function () { SKETCH = !SKETCH; store("zuzu-sketch", SKETCH ? "on" : "off"); skb.style.opacity = SKETCH ? 1 : .6; });
 var vb = $("voiceBtn"); vb.setAttribute("aria-pressed", NV.off ? "false" : "true");
 vb.addEventListener("click", function () {
   nvUnlock(); NV.off = !NV.off; store("zuzu-voice", NV.off ? "off" : "on"); vb.setAttribute("aria-pressed", NV.off ? "false" : "true"); voiceNote();
