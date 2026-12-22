@@ -43,7 +43,6 @@
   #ticker div { white-space: nowrap; font-family: Montserrat, "Arial Black", system-ui, sans-serif; font-weight: 800; color: #14141e; letter-spacing: .01em; will-change: transform; animation: crawl var(--dur, 40s) linear infinite; }
   #ticker b { color: #e0202a; margin: 0 .7em; }
   @keyframes crawl { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-  body.bw .top, body.bw #bubble, body.bw .bottom, body.bw #ticker, body.bw #start { filter: grayscale(1); }
   #start { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(20,12,8,.55); border: 0; color: #fff; font: inherit; cursor: pointer; }
   #start div { background: var(--paper); color: var(--ink); border-radius: 26px; padding: 22px 28px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
   #start b { display: block; font-size: 1.5rem; margin-bottom: 4px; }
@@ -55,8 +54,7 @@
 <canvas id="stage" aria-label="Zuzu, the talking dog"></canvas>
 <div class="top">
   <div class="name">Zuzu <small id="status">napping</small></div>
-  <span style="display:flex;gap:8px"><button class="iconbtn" id="sketchBtn" aria-label="Pencil sketch look" style="font-size:20px">P</button>
-  <button class="iconbtn" id="voiceBtn" aria-pressed="true" aria-label="Zuzu's voice on/off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button></span>
+  <span style="display:flex;gap:8px"><button class="iconbtn" id="voiceBtn" aria-pressed="true" aria-label="Zuzu's voice on/off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button></span>
 </div>
 <div id="bubble" aria-live="polite"></div>
 <div id="ticker" aria-hidden="true"><div id="crawl"></div></div>
@@ -85,206 +83,244 @@ function deviceId() {
 }
 function sstep(a, b, x) { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }
 
-/* ---------------- the scene: a news studio, Zuzu cut out of her photo, and the anchor desk in front ----------------
-   Three layers in a 756 x 1008 scene: the studio (static), Zuzu (bending mesh), the desk (static, in front of her).
-   Zuzu's coordinates are her photo's (756 x 1008 layout); her cutout covers the box DOG.x0..x1, y0..y1.
-   Her mouth is closed in the photo, so she is drawn in two halves split along her mouth line: the upper half stays,
-   the lower jaw drops, and a dark mouth with a pink tongue is drawn behind the gap. */
-var SW = 756, SH = 1008;
-var DOG = { x0: 160, y0: 260, x1: 590, y1: 700, P0: [356, 522], S0: [378, 510], k: .72 };
-var F = { mouth: [356, 583, .0022], mw: 44, eyes: [[300, 415, 19, 15], [432, 415, 19, 15]], nose: [356, 522], muzzle: [356, 560], pivot: [370, 670],
-  head: [372, 455, 215, 215], focus: [378, 480] };
-function mouthY(x) { var d = x - F.mouth[0]; return F.mouth[1] - F.mouth[2] * d * d; }
-var GX = 46, GY = 48, MESH = null, STRIP = 24;
-function buildMesh() {
-  var N = (GX + 1) * (GY + 1), A = function () { return new Float32Array(N); };
-  var base = new Float32Array(N * 2), uv = new Float32Array(N * 2), wH = A(), wD = A(), wE = A(), wF = A(), side = A();
-  var i, j, k = 0, W = DOG.x1 - DOG.x0, H = DOG.y1 - DOG.y0;
-  for (j = 0; j <= GY; j++) for (i = 0; i <= GX; i++, k++) {
-    var x = DOG.x0 + i / GX * W, y = DOG.y0 + j / GY * H, ww = weights(x, y);
-    base[k * 2] = x; base[k * 2 + 1] = y; uv[k * 2] = i / GX; uv[k * 2 + 1] = j / GY;
-    wH[k] = ww.h; wD[k] = ww.d; wE[k] = ww.e; wF[k] = ww.f; side[k] = ww.side;
-  }
-  var idx = new Uint16Array(GX * GY * 6), t = 0;
-  for (j = 0; j < GY; j++) for (i = 0; i < GX; i++) {
-    var a = j * (GX + 1) + i, b = a + 1, c = a + GX + 1, d = c + 1;
-    idx[t++] = a; idx[t++] = b; idx[t++] = c; idx[t++] = b; idx[t++] = d; idx[t++] = c;
-  }
-  /* the mouth gap: a strip along the mouth line, wide enough to cover wherever the halves part */
-  var sIdx = [];
-  for (i = 0; i < STRIP; i++) { var q = i * 2; sIdx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
-  var sUV = new Float32Array((STRIP + 1) * 4);
-  for (i = 0; i <= STRIP; i++) { sUV[i * 4] = i / STRIP; sUV[i * 4 + 1] = 0; sUV[i * 4 + 2] = i / STRIP; sUV[i * 4 + 3] = 1; }
-  MESH = { N: N, base: base, uv: uv, wH: wH, wD: wD, wE: wE, wF: wF, side: side, up: new Float32Array(N * 2), lo: new Float32Array(N * 2), idx: idx,
-    sPos: new Float32Array((STRIP + 1) * 4), sUV: sUV, sIdx: new Uint16Array(sIdx) };
-}
-function weights(x, y) {
-  /* the head moves as one solid piece above the neck; only the neck stretches */
-  var h = 1 - sstep(600, 668, y);
-  var d = (1 - sstep(40, 140, Math.hypot(x - F.muzzle[0], (y - F.muzzle[1]) * 1.1))) * h;
-  var ax = Math.abs(x - F.head[0]), e = sstep(120, 195, ax) * sstep(360, 440, y) * (1 - sstep(560, 630, y)) * h;
-  return { h: h, d: d, e: e, f: (1 - sstep(320, 420, y)) * h, side: x < F.head[0] ? -1 : 1 };
-}
-/* how far the jaw moves a point (lower half) and how far the upper lip lifts (upper half) */
-function jawW(x, y) { return (1 - sstep(F.mw * .35, F.mw * 1.2, Math.abs(x - F.mouth[0]))) * (1 - sstep(640, 690, y)); }
-function lipW(x, y) { var c = mouthY(x); return (1 - sstep(F.mw * .3, F.mw * 1.1, Math.abs(x - F.mouth[0]))) * (y >= c ? 1 : 1 - sstep(0, 34, c - y)); }
-
-var STYLES = ["cartoon", "pencil", "photo"], STYLE = STYLES.indexOf(load("zuzu-style")) >= 0 ? load("zuzu-style") : "cartoon", SKETCH = STYLE === "pencil";
-var cv = $("stage"), gl = cv.getContext("webgl", { antialias: true, premultipliedAlpha: false, alpha: false }), GLS = null;
-function setupGL(imgs) {
-  var vs = "attribute vec2 p; attribute vec2 t; uniform vec2 sc; uniform vec2 off; uniform vec2 res; uniform vec4 dog; varying vec2 uv;" +
-    "void main() { uv = t; vec2 q = p * dog.z + dog.xy; vec2 s = q * sc + off; gl_Position = vec4(s.x / res.x * 2.0 - 1.0, 1.0 - s.y / res.y * 2.0, 0.0, 1.0); }";
-  var fs = ["precision mediump float; varying vec2 uv; uniform sampler2D img; uniform vec4 eye1; uniform vec4 eye2; uniform float blink;",
-    "uniform float mode; uniform float part; uniform vec4 box; uniform vec3 mouth; uniform float mopen; uniform float sketch; uniform vec2 texel;",
-    "float lum(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }",
-    "vec4 look(vec2 q, vec4 c) {",
-    "  if (sketch < 0.5) return c;",
-    "  float gx = lum(texture2D(img, q + vec2(texel.x, 0.0)).rgb) - lum(texture2D(img, q - vec2(texel.x, 0.0)).rgb);",
-    "  float gy = lum(texture2D(img, q + vec2(0.0, texel.y)).rgb) - lum(texture2D(img, q - vec2(0.0, texel.y)).rgb);",
-    "  float l = lum(c.rgb), e = clamp(length(vec2(gx, gy)) * 5.5, 0.0, 0.9);",
-    "  vec2 f = gl_FragCoord.xy; float h1 = step(0.55, fract((f.x + f.y) * 0.17)), h2 = step(0.55, fract((f.x - f.y) * 0.17));",
-    "  float tone = 1.0 - (1.0 - smoothstep(0.25, 0.6, l)) * 0.35 * h1 - (1.0 - smoothstep(0.08, 0.32, l)) * 0.35 * h2;",
-    "  float g = clamp((0.42 + 0.62 * l) * tone * (1.0 - e), 0.0, 1.0);",
-    "  vec3 paper = vec3(1.0), ink = vec3(0.08);",
-    "  return vec4(mix(ink, paper, g), c.a); }",
-    "vec2 lid(vec2 q, vec4 e) { float d = length((uv - e.xy) / e.zw); float w = (1.0 - smoothstep(0.75, 1.3, d)) * step(0.0, e.z); q.y -= blink * e.w * 1.7 * w; return q; }",
-    "void main() {",
-    "  if (mode > 0.5) {",
-    "    float ax = abs(uv.x - 0.5) * 2.0;",
-    "    vec2 m = vec2(0.1 + uv.x * 0.8, 0.93 - (1.0 - uv.y) * 0.8 * clamp(mopen, 0.3, 1.0));",
-    "    vec3 c = texture2D(img, m).rgb * (1.0 - 0.45 * smoothstep(0.65, 1.0, ax)) * (0.75 + 0.25 * uv.y);",
-    "    gl_FragColor = look(m, vec4(c, 1.0)); return; }",
-    "  if (part > 0.5) { vec2 ph = box.xy + uv * box.zw; float d = ph.x - mouth.x; float yc = mouth.y - mouth.z * d * d;",
-    "    if (part < 1.5 && ph.y > yc) discard; if (part > 1.5 && ph.y <= yc) discard; }",
-    "  vec2 q = lid(lid(uv, eye1), eye2); gl_FragColor = look(q, texture2D(img, q)); }"].join("\n");
-  function sh(type, src) { var o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
-  var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
-  function tex(img) {
-    var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); return t;
-  }
-  var U = {}; ["sc", "off", "res", "img", "eye1", "eye2", "blink", "dog", "mode", "part", "box", "mouth", "mopen", "sketch", "texel"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
-  var aP = gl.getAttribLocation(pr, "p"), aT = gl.getAttribLocation(pr, "t");
-  function buf(data, usage) { var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage); return b; }
-  function ibuf(data) { var b = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; }
-  var W = DOG.x1 - DOG.x0, H = DOG.y1 - DOG.y0;
-  GLS = { U: U, aP: aP, aT: aT, quad: buf(new Float32Array([0, 0, SW, 0, 0, SH, SW, SH]), gl.STATIC_DRAW), quv: buf(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW),
-    pos: buf(MESH.up, gl.DYNAMIC_DRAW), muv: buf(MESH.uv, gl.STATIC_DRAW), ib: ibuf(MESH.idx), sPos: buf(MESH.sPos, gl.DYNAMIC_DRAW), sUV: buf(MESH.sUV, gl.STATIC_DRAW), sIb: ibuf(MESH.sIdx),
-    bg: tex(imgs.bg), dog: tex(imgs.dog), fg: tex(imgs.fg), mouth: tex(imgs.mouth), dogToon: tex(imgs.dog_toon), mouthToon: tex(imgs.mouth_toon), eyes: F.eyes.map(function (e) { return [(e[0] - DOG.x0) / W, (e[1] - DOG.y0) / H, e[2] / W, e[3] / H]; }) };
-  gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aT); gl.uniform1i(U.img, 0);
-  gl.uniform4f(U.box, DOG.x0, DOG.y0, W, H); gl.uniform3f(U.mouth, F.mouth[0], F.mouth[1], F.mouth[2]);
-  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-}
+/* ---------------- the scene: news studio, cartoon Zuzu, anchor desk ----------------
+   The studio and the desk are pictures; Zuzu is drawn every frame from shapes, part by part, so every part can move
+   on its own: head, ears, top tuft, eyes, eyelids, brows, jaw, tongue, nose. Units: her head is about 200 units wide;
+   C places her in the 756 x 1008 scene. */
+var SW = 756, SH = 1008, C = { x: 378, y: 466, u: 1.28 };
+var COL = { fur: "#9b6b4e", furDark: "#7b4f38", furLight: "#c69d80", beard: "#a77a5e", white: "#f1e8dd", nose: "#3b2420", ink: "#2a1913",
+  iris: "#5b3420", irisDark: "#2a160d", mouth: "#3a1217", tongue: "#e57b86", tongueDark: "#c25563", collar: "#2f5a45", tag: "#d9c27a" };
+var cv = $("stage"), ctx = cv.getContext("2d"), IMGS = {};
 function fit() {
-  var dpr = Math.min(1.5, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  var dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  var s = Math.max(W / SW, H / SH), ox = W / 2 - F.focus[0] * s, oy = H * .5 - F.focus[1] * s;
+  var s = Math.max(W / SW, H / SH), ox = W / 2 - 378 * s, oy = H * .5 - 480 * s;
   ox = Math.min(0, Math.max(W - SW * s, ox)); oy = Math.min(0, Math.max(H - SH * s, oy));
   return { W: W, H: H, s: s, ox: ox, oy: oy };
 }
+/* a fluffy, curly outline: an ellipse made of bumps */
+function fluff(cx, cy, rx, ry, n, amp, ph) {
+  ph = ph || 0; ctx.beginPath();
+  for (var i = 0; i <= n; i++) {
+    var a = ph + i / n * Math.PI * 2, x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
+    if (!i) { ctx.moveTo(x, y); continue; }
+    var am = a - Math.PI / n, k = 1 + amp;
+    ctx.quadraticCurveTo(cx + Math.cos(am) * rx * k, cy + Math.sin(am) * ry * k, x, y);
+  }
+  ctx.closePath();
+}
+function paint(fill, line) { ctx.fillStyle = fill; ctx.fill(); if (line !== 0) { ctx.lineWidth = line || 3; ctx.strokeStyle = COL.ink; ctx.lineJoin = "round"; ctx.stroke(); } }
+function curl(x, y, r, a0, a1, w, col) { ctx.beginPath(); ctx.arc(x, y, r, a0, a1); ctx.lineWidth = w; ctx.lineCap = "round"; ctx.strokeStyle = col; ctx.stroke(); }
 
-/* ---------------- how she moves ----------------
-   The head is a set of damped springs (turn, nod, tilt) chasing goals that depend on what she's doing, so moves
-   overshoot a touch and settle like a real head. Loud bits of speech kick a small nod. The ear fur follows the head
-   on slower springs. The jaw opens with the loudness of her voice. */
-function Spring(k, z) { this.x = 0; this.v = 0; this.k = k; this.c = 2 * Math.sqrt(k) * z; }
+/* ---------------- how she moves: springs for every part ---------------- */
+function Spring(k, z, x) { this.x = x || 0; this.v = 0; this.k = k; this.c = 2 * Math.sqrt(k) * z; }
 Spring.prototype.step = function (goal, dt) { var a = this.k * (goal - this.x) - this.c * this.v; this.v += a * dt; this.x += this.v * dt; return this.x; };
-var Z = { state: "sleep", jaw: 0, lvl: 0, lvlSlow: 0, tiltGoal: 0, eventAt: 6000, sniffAt: 0, pantUntil: 0, lastT: 0, nextBlink: 0, lastBlink: 0,
-  turn: new Spring(95, .82), nod: new Spring(110, .78), tilt: new Spring(70, .85), earX: new Spring(22, .35), earY: new Spring(22, .35),
-  pose: { turn: 0, nod: 0, tilt: 0 }, poseAt: 0 };
-/* like a real dog: glance somewhere quickly, then hold still, then glance again */
+var Z = { state: "sleep", lastT: 0, lvl: 0, lvlSlow: 0, pose: { turn: 0, nod: 0, tilt: 0 }, poseAt: 0, look: { x: 0, y: 0 }, lookAt: 0, eyeX: 0, eyeY: 0,
+  blinkAt: 1500, blinkT: -1, brow: 0, furrow: 0, squint: 0, jaw: 0, mw: 1, tongue: 0, pantUntil: 0, sniffAt: 0, boopAt: -1e9, kickAt: 0,
+  turn: new Spring(90, .8), nod: new Spring(100, .75), tilt: new Spring(70, .8), sq: new Spring(260, .35),
+  earL: new Spring(40, .28), earR: new Spring(40, .28), tuft: new Spring(60, .25), nose: new Spring(300, .3) };
+var VIS = { a: [1, 1], o: [.85, .72], u: [.6, .66], e: [.7, 1.15], i: [.55, 1.12], y: [.5, 1.1], m: [0, 1], b: [0, 1], p: [0, 1], f: [.15, 1.02], v: [.15, 1.02],
+  w: [.4, .7], r: [.45, .85], l: [.45, 1], t: [.4, 1.02], d: [.4, 1], n: [.35, 1], s: [.25, 1.1], z: [.25, 1.1], h: [.6, 1], k: [.45, 1], g: [.45, 1], c: [.4, 1.05] };
 function newPose(now, mode) {
   var P = Z.pose, r = Math.random;
-  if (mode === "listen") { P.turn = (r() - .5) * 6; P.nod = -2 - r() * 2; P.tilt = (Z.pose.tilt >= 0 ? 1 : -1) * (.15 + r() * .05); Z.poseAt = now + 1800 + r() * 2200; return; }
-  if (mode === "talk") { P.turn = (r() - .5) * 10; P.nod = 1 + r() * 3; P.tilt = (r() - .5) * .08; Z.poseAt = now + 900 + r() * 1600; return; }
-  if (r() < .22) { P.tilt = (r() < .5 ? -1 : 1) * (.14 + r() * .07); P.turn = (r() - .5) * 6; P.nod = -2; Z.poseAt = now + 1400 + r() * 900; return; }
-  P.turn = (r() - .5) * 22; P.nod = (r() - .5) * 7; P.tilt = (r() - .5) * .07; Z.poseAt = now + 1300 + r() * 2600;
-  if (r() < .25) Z.sniffAt = now + 200; else if (r() < .2) Z.pantUntil = now + 2400;
+  if (mode === "listen") { P.turn = (r() - .5) * 4; P.nod = -3; P.tilt = (P.tilt >= 0 ? 1 : -1) * (.16 + r() * .05); Z.poseAt = now + 1800 + r() * 2200; }
+  else if (mode === "talk") { P.turn = (r() - .5) * 9; P.nod = 1 + r() * 3; P.tilt = (r() - .5) * .09; Z.poseAt = now + 900 + r() * 1500; }
+  else if (mode === "think") { P.turn = 7; P.nod = -4; P.tilt = -.08; Z.poseAt = now + 5000; }
+  else if (r() < .22) { P.tilt = (r() < .5 ? -1 : 1) * (.15 + r() * .07); P.turn = (r() - .5) * 5; P.nod = -2; Z.poseAt = now + 1400 + r() * 900; }
+  else {
+    P.turn = (r() - .5) * 20; P.nod = (r() - .5) * 7; P.tilt = (r() - .5) * .07; Z.poseAt = now + 1300 + r() * 2600;
+    if (r() < .25) Z.sniffAt = now + 250; else if (r() < .25) Z.pantUntil = now + 2600;
+  }
+  /* the eyes get there first, then the head follows */
+  Z.look.x = Math.max(-1, Math.min(1, P.turn / 10 + (r() - .5) * .3)); Z.look.y = Math.max(-1, Math.min(1, -P.nod / 6));
+  if (mode === "think") { Z.look.x = -.8; Z.look.y = -.8; }
+  if (mode === "listen" || mode === "talk") { Z.look.x *= .4; Z.look.y = .1; }
+  Z.lookAt = now + 400 + r() * 900;
+  if (r() < .4) Z.blinkT = 0;
 }
-var MV = {};
-function disp(x, y, w, lower) {
-  /* where a point of her photo goes this frame; w = its precomputed weights */
-  var rx = x - F.pivot[0], ry = y - F.pivot[1], h = w.h, dd = w.d;
-  var dx = (MV.ca * rx - MV.sa * ry - rx) * h + MV.turn * (h + .22 * dd);
-  var dy = (MV.sa * rx + MV.ca * ry - ry) * h + MV.nod * (h + .18 * dd) - MV.nod * .1 * w.f + MV.bob * h;
-  dx += MV.earDX * .7 * w.e; dy += MV.earDY * .7 * w.e;
-  if (lower) dy += MV.J * jawW(x, y); else dy -= MV.J * .16 * lipW(x, y);
-  if (MV.sn) { dx += (x - F.nose[0]) * .05 * MV.sn * dd; dy += (y - F.nose[1]) * .05 * MV.sn * dd; }
-  return [x + dx, y + dy];
+function spokenIndex() {
+  var sp = BUB.cur; if (!sp || !sp.started) return -1;
+  if (sp.phone) return PH.on ? Math.floor((performance.now() - PH.start) / PH.dur * sp.text.length) : -1;
+  if (!NV.ctx || NV.cur !== sp) return -1;
+  var t = NV.ctx.currentTime, n = -1;
+  sp.segs.forEach(function (s) { if (s.st != null && t >= s.st) n = s.c0 + s.len * Math.min(1, (t - s.st) / s.dur); });
+  return Math.floor(n);
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!GLS) return;
+  if (!IMGS.bg) return;
   var dt = Math.min(.05, Math.max(.004, (now - (Z.lastT || now - 16)) / 1000)); Z.lastT = now;
   function ease(cur, goal, rate) { return cur + (goal - cur) * (1 - Math.exp(-rate * dt)); }
-  var t = now / 1000, talking = voicePlaying(), jawGoal = 0;
-  var mode = talking ? "talk" : Z.state === "listening" ? "listen" : Z.state;
+  var t = now / 1000, talking = voicePlaying();
+  var mode = talking ? "talk" : Z.state === "listening" ? "listen" : Z.state === "thinking" ? "think" : Z.state;
   if (mode !== Z.lastMode) { Z.lastMode = mode; Z.poseAt = 0; }
-  if ((mode === "idle" || mode === "talk" || mode === "listen") && now > Z.poseAt) newPose(now, mode);
-  var turnG = Z.pose.turn, nodG = Z.pose.nod, tiltG = Z.pose.tilt;
+  if (mode !== "sleep" && now > Z.poseAt) newPose(now, mode);
+  if (mode !== "sleep" && now > Z.lookAt) { Z.look.x = Math.max(-1, Math.min(1, Z.look.x + (Math.random() - .5) * (mode === "idle" ? .9 : .4))); Z.look.y = Math.max(-.8, Math.min(.8, Z.look.y + (Math.random() - .5) * .4)); Z.lookAt = now + 500 + Math.random() * 1600; }
+  /* mouth: loudness opens the jaw, the letter being said shapes it */
+  var jawGoal = 0, mwGoal = 1, browGoal = 0, furrowGoal = 0, squintGoal = 0, tongueGoal = 0, lidBase = .12;
   if (talking) {
-    var lv = voiceLevel(); Z.lvl = ease(Z.lvl, lv, lv > Z.lvl ? 28 : 14); Z.lvlSlow = ease(Z.lvlSlow, lv, 3);
-    /* emphasis: a small nod on a stressed syllable, as people (and talking dogs) do */
-    if (Z.lvl > .6 && Z.lvl - Z.lvlSlow > .3 && now - (Z.kickAt || 0) > 380) { Z.kickAt = now; Z.nod.v += 32 + 22 * Math.random(); Z.tilt.v += (Math.random() - .5) * .25; }
-    jawGoal = 30 * Math.min(1.1, Math.max(0, (Z.lvl - .1) / .62));
-  } else if (Z.state === "thinking") { tiltG = -.08; turnG = 10; nodG = -3; }
-  else if (Z.state === "sleep") { tiltG = .1; turnG = 0; nodG = 9 + 1.5 * Math.sin(t * 1.2); }
-  else if (Z.state === "idle" && now < Z.pantUntil) jawGoal = 8 + 6 * Math.sin(t * 2 * Math.PI * 2.1);
+    var lv = voiceLevel(); Z.lvl = ease(Z.lvl, lv, lv > Z.lvl ? 30 : 16); Z.lvlSlow = ease(Z.lvlSlow, lv, 3);
+    var idx = spokenIndex(), ch = idx >= 0 && BUB.cur ? (BUB.cur.text.charAt(idx) || " ").toLowerCase() : "a", vz = VIS[ch] || (/[a-z]/.test(ch) ? [.5, 1] : [.08, 1]);
+    var loud = Math.min(1.1, Math.max(0, (Z.lvl - .08) / .6));
+    jawGoal = loud * (.3 + .7 * vz[0]) * (vz[0] === 0 ? .25 : 1); mwGoal = vz[1];
+    if (Z.lvl > .6 && Z.lvl - Z.lvlSlow > .3 && now - Z.kickAt > 360) { Z.kickAt = now; Z.nod.v += 28 + 20 * Math.random(); Z.sq.v += .9; Z.brow = Math.min(1, Z.brow + .5); }
+    var near = BUB.cur ? BUB.cur.text.slice(Math.max(0, idx - 3), idx + 6) : "";
+    browGoal = .25 + (/[!?]/.test(near) ? .6 : 0); squintGoal = /!/.test(near) ? .5 : .1;
+  } else if (mode === "listen") { browGoal = .7; lidBase = .02; }
+  else if (mode === "think") { furrowGoal = 1; lidBase = .25; }
+  else if (mode === "sleep") { lidBase = 1; }
+  else if (now < Z.pantUntil) { jawGoal = .45 + .12 * Math.sin(t * 2 * Math.PI * 2.4); tongueGoal = 1; squintGoal = .35; mwGoal = 1.05; }
   if (!talking) Z.lvl = Z.lvlSlow = 0;
-  Z.jaw = ease(Z.jaw, jawGoal, talking ? (jawGoal > Z.jaw ? 24 : 16) : 9);
-  var turn = Z.turn.step(turnG, dt), nod = Z.nod.step(nodG, dt), tilt = Z.tilt.step(tiltG, dt);
-  var headX = turn * .6 + tilt * -140, headY = nod * .5, earX = Z.earX.step(headX, dt), earY = Z.earY.step(headY, dt);
-  if (!Z.nextBlink || now > Z.nextBlink) { Z.lastBlink = now; Z.nextBlink = now + 2400 + Math.random() * 3800; }
-  var since = now - Z.lastBlink, blink = Z.state === "sleep" ? 1 : Math.max(0, 1 - Math.abs(since - 85) / 85);
-  MV = { ca: Math.cos(tilt), sa: Math.sin(tilt), turn: turn, nod: nod, bob: Z.state === "sleep" ? 1.5 * Math.sin(t * 1.6) : .6 * Math.sin(t * 1.9),
-    earDX: earX - headX, earDY: earY - headY, J: Math.max(0, Z.jaw),
-    sn: Z.sniffAt && now - Z.sniffAt < 900 ? Math.sin((now - Z.sniffAt) / 900 * Math.PI * 6) * (1 - (now - Z.sniffAt) / 900) : 0 };
-  /* bend the mesh: the upper half and the lower half (they differ only around the jaw) */
-  var M = MESH, B = M.base, n = M.N, w = {}, k, q;
-  for (k = 0; k < n; k++) {
-    w.h = M.wH[k]; w.d = M.wD[k]; w.e = M.wE[k]; w.f = M.wF[k];
-    var x = B[k * 2], y = B[k * 2 + 1];
-    q = disp(x, y, w, false); M.up[k * 2] = q[0]; M.up[k * 2 + 1] = q[1];
-    q = disp(x, y, w, true); M.lo[k * 2] = q[0]; M.lo[k * 2 + 1] = q[1];
-  }
-  var open = MV.J > .4;
-  if (open) for (k = 0; k <= STRIP; k++) {
-    var sx = F.mouth[0] + (k / STRIP * 2 - 1) * F.mw * 1.25, sy = mouthY(sx), sw = weights(sx, sy);
-    q = disp(sx, sy, sw, false); M.sPos[k * 4] = q[0]; M.sPos[k * 4 + 1] = q[1] - .6;
-    q = disp(sx, sy, sw, true); M.sPos[k * 4 + 2] = q[0]; M.sPos[k * 4 + 3] = q[1] + .6;
-  }
-  var v = fit(), U = GLS.U;
-  gl.viewport(0, 0, v.W, v.H); gl.clearColor(.05, .1, .25, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.uniform2f(U.res, v.W, v.H); gl.uniform2f(U.sc, v.s, v.s); gl.uniform2f(U.off, v.ox, v.oy);
-  function attribs(pb, tb) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.vertexAttribPointer(GLS.aP, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, tb); gl.vertexAttribPointer(GLS.aT, 2, gl.FLOAT, false, 0, 0);
-  }
-  gl.uniform1f(U.sketch, SKETCH ? 1 : 0);
-  function quadDraw(tex) {
-    gl.uniform2f(U.texel, 1 / 1134, 1 / 1512);
-    gl.uniform4f(U.dog, 0, 0, 1, 0); gl.uniform4f(U.eye1, 0, 0, -1, 1); gl.uniform4f(U.eye2, 0, 0, -1, 1); gl.uniform1f(U.blink, 0); gl.uniform1f(U.mode, 0); gl.uniform1f(U.part, 0);
-    gl.bindTexture(gl.TEXTURE_2D, tex); attribs(GLS.quad, GLS.quv); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
-  quadDraw(GLS.bg);
-  gl.uniform4f(U.dog, DOG.S0[0] - DOG.P0[0] * DOG.k, DOG.S0[1] - DOG.P0[1] * DOG.k, DOG.k, 0);
-  if (open) {
-    gl.uniform1f(U.mode, 1); gl.uniform2f(U.texel, 1 / 216, 1 / 170); gl.uniform1f(U.mopen, MV.J / 32); gl.bindTexture(gl.TEXTURE_2D, STYLE === "cartoon" ? GLS.mouthToon : GLS.mouth); gl.bindBuffer(gl.ARRAY_BUFFER, GLS.sPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.sPos);
-    attribs(GLS.sPos, GLS.sUV); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, GLS.sIb); gl.drawElements(gl.TRIANGLES, M.sIdx.length, gl.UNSIGNED_SHORT, 0);
-  }
-  gl.uniform1f(U.mode, 0); gl.uniform1f(U.blink, blink);
-  gl.uniform4f(U.eye1, GLS.eyes[0][0], GLS.eyes[0][1], GLS.eyes[0][2], GLS.eyes[0][3]); gl.uniform4f(U.eye2, GLS.eyes[1][0], GLS.eyes[1][1], GLS.eyes[1][2], GLS.eyes[1][3]);
-  gl.uniform2f(U.texel, 1 / 645, 1 / 660);
-  gl.bindTexture(gl.TEXTURE_2D, STYLE === "cartoon" ? GLS.dogToon : GLS.dog); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, GLS.ib);
-  [[M.up, 1], [M.lo, 2]].forEach(function (pp) {
-    gl.uniform1f(U.part, pp[1]); gl.bindBuffer(gl.ARRAY_BUFFER, GLS.pos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pp[0]);
-    attribs(GLS.pos, GLS.muv); gl.drawElements(gl.TRIANGLES, M.idx.length, gl.UNSIGNED_SHORT, 0);
-  });
-  quadDraw(GLS.fg);
-  Z.view = v; placeTicker(v);
+  Z.jaw = ease(Z.jaw, jawGoal, talking ? (jawGoal > Z.jaw ? 26 : 18) : 10); Z.mw = ease(Z.mw, mwGoal, 18);
+  Z.brow = ease(Z.brow, browGoal, 8); Z.furrow = ease(Z.furrow, furrowGoal, 6); Z.squint = ease(Z.squint, squintGoal, 8); Z.tongue = ease(Z.tongue, tongueGoal, 7);
+  if (Z.state === "sleep") { Z.pose.turn = 0; Z.pose.nod = 9 + 1.5 * Math.sin(t * 1.2); Z.pose.tilt = .1; }
+  var vx = Z.turn.v, vr = Z.tilt.v;
+  var turn = Z.turn.step(Z.pose.turn, dt), nod = Z.nod.step(Z.pose.nod, dt), tilt = Z.tilt.step(Z.pose.tilt, dt), sq = Z.sq.step(0, dt);
+  /* ears and tuft lag behind the head, then settle */
+  var perk = mode === "listen" ? .18 : 0;
+  Z.earL.v += (-vx * .004 - vr * .25) * 60 * dt; Z.earR.v += (-vx * .004 - vr * .25) * 60 * dt; Z.tuft.v += (-vx * .006 - vr * .3) * 60 * dt;
+  var earL = Z.earL.step(-perk, dt), earR = Z.earR.step(perk, dt), tuft = Z.tuft.step(0, dt);
+  /* eyes jump fast to where they look; blinks */
+  Z.eyeX = ease(Z.eyeX, Z.look.x, 32); Z.eyeY = ease(Z.eyeY, Z.look.y, 32);
+  if (Z.blinkT < 0 && now > Z.blinkAt) { Z.blinkT = 0; Z.blinkAt = now + 2200 + Math.random() * 3500; if (Math.random() < .15) Z.dbl = true; }
+  var bl = 0;
+  if (Z.blinkT >= 0) { Z.blinkT += dt * 1000; var b = Z.blinkT; bl = b < 70 ? b / 70 : b < 110 ? 1 : Math.max(0, 1 - (b - 110) / 120); if (b > 230) { Z.blinkT = Z.dbl ? -60 : -1; Z.dbl = false; } }
+  else if (Z.blinkT < -1) Z.blinkT += dt * 1000;
+  var booping = now - Z.boopAt < 450, lid = Math.max(lidBase + .35 * Z.furrow * 0, bl, booping ? .85 : 0), squint = Math.max(Z.squint, booping ? .6 : 0);
+  var nose = Z.nose.step(0, dt), sniff = now - Z.sniffAt > 0 && now - Z.sniffAt < 900 ? Math.sin((now - Z.sniffAt) / 900 * Math.PI * 7) * (1 - (now - Z.sniffAt) / 900) : 0;
+  var breathe = Math.sin(t * (Z.state === "sleep" ? 1.5 : 2.1));
+
+  var v = fit(); Z.view = v;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#0d1a40"; ctx.fillRect(0, 0, v.W, v.H);
+  ctx.setTransform(v.s, 0, 0, v.s, v.ox, v.oy);
+  ctx.drawImage(IMGS.bg, 0, 0, SW, SH);
+  ctx.save(); ctx.translate(C.x, C.y); ctx.scale(C.u, C.u);
+  drawBody(breathe, tilt);
+  ctx.save();
+  ctx.translate(turn * .55, nod * .5 + breathe * .6); ctx.rotate(tilt); ctx.scale(1 - sq * .03, 1 + sq * .045 + Z.jaw * .02);
+  drawHead({ turn: turn, nod: nod, earL: earL, earR: earR, tuft: tuft, lid: lid, squint: squint, ex: Z.eyeX, ey: Z.eyeY, brow: Z.brow, furrow: Z.furrow,
+    jaw: Z.jaw, mw: Z.mw, tongue: Z.tongue, nose: nose, sniff: sniff, t: t });
+  ctx.restore(); ctx.restore();
+  ctx.drawImage(IMGS.fg, 0, 0, SW, SH);
+  if (Z.state === "sleep") drawZzz(now);
+  placeTicker(v);
   updateBubble();
+}
+function drawBody(breathe, tilt) {
+  ctx.save(); ctx.translate(0, 70); ctx.scale(1 + breathe * .01, 1 + breathe * .012);
+  ctx.beginPath(); ctx.moveTo(-72, -20); ctx.bezierCurveTo(-80, 40, -120, 70, -132, 140); ctx.lineTo(132, 140); ctx.bezierCurveTo(120, 70, 80, 40, 72, -20); ctx.closePath();
+  paint(COL.fur, 3);
+  for (var i = 0; i < 6; i++) curl(-95 + i * 38, 95 + (i % 2) * 14, 9, Math.PI * .2, Math.PI * 1.1, 2.5, COL.furDark);
+  fluff(0, 62, 50, 44, 12, .14, .3); paint(COL.white, 2.5);
+  curl(-14, 60, 8, Math.PI * .1, Math.PI * .9, 2, "#d9cbbb"); curl(16, 80, 8, Math.PI * .1, Math.PI * .9, 2, "#d9cbbb");
+  ctx.beginPath(); ctx.moveTo(-62, 14); ctx.quadraticCurveTo(0, 42, 62, 14); ctx.lineWidth = 9; ctx.strokeStyle = COL.collar; ctx.lineCap = "round"; ctx.stroke();
+  ctx.beginPath(); ctx.arc(12, 40, 8, 0, Math.PI * 2); paint(COL.tag, 2);
+  ctx.restore();
+}
+function drawEar(side, ang, t) {
+  ctx.save(); ctx.translate(side * 80, -44); ctx.rotate(side * .14 + ang);
+  fluff(side * 6, 58, 27, 62, 14, .16, 0); paint(COL.furDark, 3);
+  curl(side * 4, 40, 10, .4, 2.4, 2.5, COL.fur); curl(side * 8, 78, 10, .4, 2.4, 2.5, COL.fur); curl(side * 2, 100, 8, .4, 2.4, 2.5, COL.fur);
+  ctx.restore();
+}
+function drawEye(x, y, o) {
+  var rx = 15, ry = 16;
+  ctx.save(); ctx.translate(x, y);
+  ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+  var g = ctx.createRadialGradient(-3, -4, 2, 0, 0, ry); g.addColorStop(0, "#7a4a2e"); g.addColorStop(.6, COL.iris); g.addColorStop(1, COL.irisDark);
+  ctx.fillStyle = g; ctx.fill();
+  ctx.save(); ctx.clip();
+  var px = o.ex * 4.5, py = o.ey * 3.5;
+  ctx.beginPath(); ctx.arc(px, py + 1, 8.5, 0, Math.PI * 2); ctx.fillStyle = "#120a07"; ctx.fill();
+  ctx.beginPath(); ctx.arc(px - 4.5, py - 5, 4.6, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
+  ctx.beginPath(); ctx.arc(px + 4, py + 4, 1.9, 0, Math.PI * 2); ctx.fill();
+  /* eyelids: the upper one comes down, the lower one rises when she smiles */
+  var up = -ry - 2 + (2 * ry + 4) * o.lid, lo = ry + 2 - (ry * .9) * o.squint;
+  ctx.fillStyle = COL.fur;
+  ctx.beginPath(); ctx.moveTo(-rx - 3, -ry - 3); ctx.lineTo(rx + 3, -ry - 3); ctx.lineTo(rx + 3, up - 3); ctx.quadraticCurveTo(0, up + 5, -rx - 3, up - 3); ctx.closePath(); ctx.fill();
+  if (o.lid > .04) { ctx.beginPath(); ctx.moveTo(-rx, up - 2); ctx.quadraticCurveTo(0, up + 5.5, rx, up - 2); ctx.lineWidth = 2.6; ctx.strokeStyle = COL.ink; ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(-rx - 3, ry + 3); ctx.lineTo(rx + 3, ry + 3); ctx.lineTo(rx + 3, lo + 3); ctx.quadraticCurveTo(0, lo - 5, -rx - 3, lo + 3); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  /* the outline fades as the eye closes, leaving the curved lash line of a shut eye */
+  var ring = 1 - sstep(.55, .9, o.lid);
+  if (ring > .01) { ctx.globalAlpha = ring; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = COL.ink; ctx.stroke(); ctx.globalAlpha = 1; }
+  if (o.lid > .55) {
+    var yy = Math.min(ry - 3, -ry + (2 * ry) * o.lid);
+    ctx.globalAlpha = sstep(.55, .9, o.lid); ctx.beginPath(); ctx.moveTo(-rx - 1, yy - 3); ctx.quadraticCurveTo(0, yy + 6, rx + 1, yy - 3); ctx.lineWidth = 3.2; ctx.strokeStyle = COL.ink; ctx.lineCap = "round"; ctx.stroke();
+    [-8, 0, 8].forEach(function (lx) { ctx.beginPath(); ctx.moveTo(lx, yy + 3); ctx.lineTo(lx * 1.25, yy + 7); ctx.lineWidth = 2; ctx.stroke(); }); ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+function drawHead(o) {
+  var fx = o.turn * .45, fy = o.nod * .35;
+  /* head */
+  fluff(0, -6, 98, 90, 18, .09); paint(COL.fur, 3.2);
+  var cs = [[-60, -50], [-30, -70], [10, -74], [50, -58], [-70, -10], [72, -14], [-55, 30], [60, 32]];
+  cs.forEach(function (c, i) { curl(c[0] + fx * .3, c[1], 9, .3 + i, 2.2 + i, 2.4, COL.furDark); });
+  /* top tuft */
+  ctx.save(); ctx.translate(fx * .4, -82); ctx.rotate(o.tuft); fluff(0, -6, 30, 18, 9, .22, .2); paint(COL.fur, 3); curl(-6, -8, 6, .5, 2.6, 2.2, COL.furLight); ctx.restore();
+  /* ears hang over the sides of the head */
+  drawEar(-1, o.earL - fx * .004, o.t); drawEar(1, o.earR - fx * .004, o.t);
+  ctx.save(); ctx.translate(fx, fy);
+  /* white blaze down the middle */
+  ctx.beginPath(); ctx.moveTo(-9, -66); ctx.quadraticCurveTo(0, -72, 9, -66); ctx.quadraticCurveTo(8, -30, 16, -4); ctx.quadraticCurveTo(26, 12, 20, 22);
+  ctx.lineTo(-20, 22); ctx.quadraticCurveTo(-26, 12, -16, -4); ctx.quadraticCurveTo(-8, -30, -9, -66); ctx.closePath(); ctx.fillStyle = COL.white; ctx.fill();
+  /* brows: fur tufts over the eyes */
+  [-1, 1].forEach(function (s) {
+    var by = -38 - o.brow * 6, inner = o.furrow * 5 - o.brow * 2;
+    ctx.beginPath(); ctx.moveTo(s * 50, by + 2); ctx.quadraticCurveTo(s * 38, by - 7, s * 24, by + inner);
+    ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.strokeStyle = COL.furLight; ctx.stroke();
+  });
+  drawEye(-36, -14, o); drawEye(36, -14, o);
+  /* lower jaw drops; the mouth shows behind it */
+  var J = o.jaw, mw = o.mw, open = J * 26;
+  ctx.save(); ctx.translate(0, open * .9); fluff(0, 60, 27 * (.8 + .2 * mw), 15, 10, .16, .4); paint(COL.beard, 2.6); ctx.restore();
+  if (open > .6) {
+    var w = 24 * mw;
+    ctx.beginPath(); ctx.moveTo(-w, 50); ctx.quadraticCurveTo(-w * .9, 52 + open * 1.05, 0, 54 + open); ctx.quadraticCurveTo(w * .9, 52 + open * 1.05, w, 50); ctx.closePath();
+    paint(COL.mouth, 2.8);
+    ctx.save(); ctx.clip();
+    ctx.beginPath(); ctx.ellipse(0, 54 + open * .95, w * .7, open * .5 + 3, 0, 0, Math.PI * 2); ctx.fillStyle = COL.tongue; ctx.fill();
+    ctx.restore();
+    if (J > .3) { ctx.fillStyle = "#fbf7ef"; [-1, 1].forEach(function (s) { ctx.beginPath(); ctx.moveTo(s * w * .62, 52 + open * .86); ctx.lineTo(s * w * .5, 52 + open * .62); ctx.lineTo(s * w * .4, 52 + open * .9); ctx.fill(); }); }
+  }
+  if (o.tongue > .05) {
+    var tl = 18 * o.tongue, sw = Math.sin(o.t * 6) * 2;
+    ctx.beginPath(); ctx.moveTo(-11, 54 + open * .6); ctx.quadraticCurveTo(-13 + sw, 62 + open + tl, sw, 66 + open + tl); ctx.quadraticCurveTo(13 + sw, 62 + open + tl, 11, 54 + open * .6); ctx.closePath();
+    paint(COL.tongue, 2.6); ctx.beginPath(); ctx.moveTo(sw * .5, 56 + open * .7); ctx.lineTo(sw, 60 + open + tl * .8); ctx.lineWidth = 1.6; ctx.strokeStyle = COL.tongueDark; ctx.stroke();
+  }
+  /* upper muzzle with the mustache, sits over the top of the mouth */
+  fluff(0, 33, 47, 23, 14, .14, .1); paint(COL.furLight, 3);
+  [-1, 1].forEach(function (s) { curl(s * 30, 34, 8, s > 0 ? 3.6 : -.5, s > 0 ? 5.4 : 1.4, 2, COL.fur); curl(s * 40, 24, 6, s > 0 ? 3.6 : -.5, s > 0 ? 5.4 : 1.4, 2, COL.fur); });
+  if (open <= .6) {
+    ctx.beginPath(); ctx.moveTo(0, 40); ctx.lineTo(0, 48); ctx.moveTo(-20 * mw, 50); ctx.quadraticCurveTo(-10, 56, 0, 48); ctx.quadraticCurveTo(10, 56, 20 * mw, 50);
+    ctx.lineWidth = 2.6; ctx.strokeStyle = COL.ink; ctx.lineCap = "round"; ctx.stroke();
+  } else { ctx.beginPath(); ctx.moveTo(0, 40); ctx.lineTo(0, 50); ctx.lineWidth = 2.6; ctx.strokeStyle = COL.ink; ctx.stroke(); }
+  /* nose */
+  ctx.save(); ctx.translate(fx * .25, 22 + o.sniff * 1.2); var ns = 1 + o.nose * .5 + Math.abs(o.sniff) * .06; ctx.scale(ns * (1 + o.sniff * .05), 1 / ns);
+  ctx.beginPath(); ctx.moveTo(-18, -9); ctx.quadraticCurveTo(0, -15, 18, -9); ctx.quadraticCurveTo(20, 2, 0, 12); ctx.quadraticCurveTo(-20, 2, -18, -9); ctx.closePath(); paint(COL.nose, 3);
+  ctx.beginPath(); ctx.ellipse(-6, -6, 6, 3, -.2, 0, Math.PI * 2); ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+function drawZzz(now) {
+  ctx.save(); ctx.textAlign = "center"; ctx.lineJoin = "round";
+  for (var i = 0; i < 3; i++) {
+    var ph = (now / 1900 + i / 3) % 1, s = 26 + 22 * ph;
+    ctx.globalAlpha = Math.sin(Math.PI * ph); ctx.font = "800 " + s + "px Montserrat, system-ui, sans-serif";
+    var x = C.x + 120 + 50 * ph + Math.sin(ph * 7 + i) * 8, y = C.y - 120 - 110 * ph;
+    ctx.lineWidth = 6; ctx.strokeStyle = "#fff"; ctx.strokeText("z", x, y); ctx.fillStyle = "#3d4a8f"; ctx.fillText("z", x, y);
+  }
+  ctx.restore();
+}
+/* tap: on her nose = boop, on her head = a curious look */
+function onStageTap(e) {
+  nvUnlock();
+  var v = Z.view; if (!v || BUSY || REC) return;
+  var r = cv.getBoundingClientRect(), dpr = cv.width / r.width, sx = ((e.clientX - r.left) * dpr - v.ox) / v.s, sy = ((e.clientY - r.top) * dpr - v.oy) / v.s;
+  var ux = (sx - C.x) / C.u - Z.turn.x * .55, uy = (sy - C.y) / C.u - Z.nod.x * .5;
+  if (Math.hypot(ux, uy - 24) < 32) { Z.boopAt = performance.now(); Z.nose.v -= 6; Z.nod.v -= 50; Z.sq.v -= 1.2; say(BOOPS[Math.floor(Math.random() * BOOPS.length)]); }
+  else if (Math.hypot(ux, uy) < 115) { Z.pose.tilt = (Math.random() < .5 ? -1 : 1) * .18; Z.pose.nod = -3; Z.poseAt = performance.now() + 1500; Z.brow = 1; }
 }
 
 /* ---------------- Bella's voice from the Dad-bot server (Kokoro on Dad's computer) ---------------- */
@@ -481,15 +517,6 @@ function listen() {
 function showType(on) { $("typeForm").classList.toggle("show", on); if (on) $("typeIn").focus(); }
 var BOOPS = ["Boop! Again! Do it again!", "Hey, that's my nose. I use it for sniffing important things.", "Boop received. Treat expected.", "Achoo! Just kidding. Boop me again.", "My nose is the best part of me, thank you for noticing."];
 var GREET = ["Hi! Hi! HI! Is it walk time? Please say it's walk time.", "You're here! Best day ever! What are we doing? Is it treats?", "Oh hey, I was not sleeping. I was guarding the couch with my eyes closed."];
-function onStageTap(e) {
-  nvUnlock();
-  var v = Z.view; if (!v || BUSY || REC) return;
-  var r = cv.getBoundingClientRect(), dpr = cv.width / r.width, sx = ((e.clientX - r.left) * dpr - v.ox) / v.s, sy = ((e.clientY - r.top) * dpr - v.oy) / v.s;
-  var x = (sx - DOG.S0[0]) / DOG.k + DOG.P0[0], y = (sy - DOG.S0[1]) / DOG.k + DOG.P0[1];
-  if (Math.hypot(x - F.nose[0], y - F.nose[1]) < 90) { Z.sniffAt = performance.now(); say(BOOPS[Math.floor(Math.random() * BOOPS.length)]); }
-  else if (Math.hypot(x - F.head[0], (y - F.head[1]) * .8) < 240) { Z.pose.tilt = (Math.random() < .5 ? -1 : 1) * .18; Z.pose.nod = -3; Z.poseAt = performance.now() + 1500; }
-}
-
 /* ---------------- the news crawl, laid over the white bar of the BREAKING banner ---------------- */
 var HEADLINES = ["MAILMAN SPOTTED. AGAIN.", "SQUIRREL SUSPECT STILL AT LARGE", "LOCAL DOG DECLARES COUCH HERS", "VACUUM CLEANER: MENACE OR MONSTER? EXPERTS SAY BOTH",
   "TREAT PRICES UNCHANGED: STILL ONE SIT", "BELLY RUB SHORTAGE FEARED", "BALL THROWN, BALL RETURNED, BALL THROWN AGAIN", "TENNIS BALL FOUND UNDER SOFA AFTER 3 WEEKS",
@@ -508,15 +535,11 @@ function placeTicker(v) {
 }
 
 /* ---------------- start ---------------- */
-var IMGS = {}, left = 6;
-["bg", "dog", "fg", "mouth", "dog_toon", "mouth_toon"].forEach(function (name) {
+var left = 2;
+["bg", "fg"].forEach(function (name) {
   var im = new Image();
-  im.onload = function () { IMGS[name] = im; if (--left) return;
-    buildMesh();
-    try { setupGL(IMGS); } catch (e) { document.body.insertAdjacentHTML("beforeend", "<p style='color:#fff;position:fixed;top:40%;width:100%;text-align:center'>This phone can't draw Zuzu (no WebGL).</p>"); }
-    requestAnimationFrame(frame);
-  };
-  im.src = "zuzu/" + name + (name === "bg" || name === "mouth" || name === "mouth_toon" ? ".jpg" : ".webp");
+  im.onload = function () { IMGS[name] = im; if (!--left) requestAnimationFrame(frame); };
+  im.src = "zuzu/" + name + (name === "bg" ? ".jpg" : ".webp");
 });
 nvCheck();
 if (window.speechSynthesis) speechSynthesis.getVoices();
@@ -529,15 +552,6 @@ $("mic").addEventListener("click", listen);
 $("kbBtn").addEventListener("click", function () { nvUnlock(); showType(!$("typeForm").classList.contains("show")); });
 $("typeForm").addEventListener("submit", function (e) { e.preventDefault(); nvUnlock(); var v = $("typeIn").value; $("typeIn").value = ""; send(v); });
 cv.addEventListener("click", onStageTap);
-/* the look button cycles cartoon -> pencil (black and white) -> photo */
-var skb = $("sketchBtn"), LOOK_NAMES = { cartoon: "Cartoon", pencil: "Pencil sketch", photo: "Photo" };
-function applyStyle(say) {
-  SKETCH = STYLE === "pencil"; document.body.classList.toggle("bw", SKETCH);
-  skb.textContent = STYLE === "cartoon" ? "\ud83c\udfa8" : STYLE === "pencil" ? "\u270f\ufe0f" : "\ud83d\udcf7"; skb.setAttribute("aria-label", "Look: " + LOOK_NAMES[STYLE] + ". Tap to change");
-  if (say) { var h = $("hint"), old = h.dataset.text || h.textContent; h.dataset.text = old; h.textContent = "Look: " + LOOK_NAMES[STYLE]; clearTimeout(applyStyle.t); applyStyle.t = setTimeout(function () { h.textContent = old; }, 1800); }
-}
-applyStyle(false);
-skb.addEventListener("click", function () { STYLE = STYLES[(STYLES.indexOf(STYLE) + 1) % STYLES.length]; store("zuzu-style", STYLE); applyStyle(true); });
 var vb = $("voiceBtn"); vb.setAttribute("aria-pressed", NV.off ? "false" : "true");
 vb.addEventListener("click", function () {
   nvUnlock(); NV.off = !NV.off; store("zuzu-voice", NV.off ? "off" : "on"); vb.setAttribute("aria-pressed", NV.off ? "false" : "true"); voiceNote();
