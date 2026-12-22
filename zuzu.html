@@ -129,7 +129,7 @@ function weights(x, y) {
 function jawW(x, y) { return (1 - sstep(F.mw * .35, F.mw * 1.2, Math.abs(x - F.mouth[0]))) * (1 - sstep(640, 690, y)); }
 function lipW(x, y) { var c = mouthY(x); return (1 - sstep(F.mw * .3, F.mw * 1.1, Math.abs(x - F.mouth[0]))) * (y >= c ? 1 : 1 - sstep(0, 34, c - y)); }
 
-var SKETCH = load("zuzu-sketch") === "on";
+var STYLES = ["cartoon", "pencil", "photo"], STYLE = STYLES.indexOf(load("zuzu-style")) >= 0 ? load("zuzu-style") : "cartoon", SKETCH = STYLE === "pencil";
 var cv = $("stage"), gl = cv.getContext("webgl", { antialias: true, premultipliedAlpha: false, alpha: false }), GLS = null;
 function setupGL(imgs) {
   var vs = "attribute vec2 p; attribute vec2 t; uniform vec2 sc; uniform vec2 off; uniform vec2 res; uniform vec4 dog; varying vec2 uv;" +
@@ -172,7 +172,7 @@ function setupGL(imgs) {
   var W = DOG.x1 - DOG.x0, H = DOG.y1 - DOG.y0;
   GLS = { U: U, aP: aP, aT: aT, quad: buf(new Float32Array([0, 0, SW, 0, 0, SH, SW, SH]), gl.STATIC_DRAW), quv: buf(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW),
     pos: buf(MESH.up, gl.DYNAMIC_DRAW), muv: buf(MESH.uv, gl.STATIC_DRAW), ib: ibuf(MESH.idx), sPos: buf(MESH.sPos, gl.DYNAMIC_DRAW), sUV: buf(MESH.sUV, gl.STATIC_DRAW), sIb: ibuf(MESH.sIdx),
-    bg: tex(imgs.bg), dog: tex(imgs.dog), fg: tex(imgs.fg), mouth: tex(imgs.mouth), eyes: F.eyes.map(function (e) { return [(e[0] - DOG.x0) / W, (e[1] - DOG.y0) / H, e[2] / W, e[3] / H]; }) };
+    bg: tex(imgs.bg), dog: tex(imgs.dog), fg: tex(imgs.fg), mouth: tex(imgs.mouth), dogToon: tex(imgs.dog_toon), mouthToon: tex(imgs.mouth_toon), eyes: F.eyes.map(function (e) { return [(e[0] - DOG.x0) / W, (e[1] - DOG.y0) / H, e[2] / W, e[3] / H]; }) };
   gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aT); gl.uniform1i(U.img, 0);
   gl.uniform4f(U.box, DOG.x0, DOG.y0, W, H); gl.uniform3f(U.mouth, F.mouth[0], F.mouth[1], F.mouth[2]);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -271,13 +271,13 @@ function frame(now) {
   quadDraw(GLS.bg);
   gl.uniform4f(U.dog, DOG.S0[0] - DOG.P0[0] * DOG.k, DOG.S0[1] - DOG.P0[1] * DOG.k, DOG.k, 0);
   if (open) {
-    gl.uniform1f(U.mode, 1); gl.uniform2f(U.texel, 1 / 216, 1 / 170); gl.uniform1f(U.mopen, MV.J / 32); gl.bindTexture(gl.TEXTURE_2D, GLS.mouth); gl.bindBuffer(gl.ARRAY_BUFFER, GLS.sPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.sPos);
+    gl.uniform1f(U.mode, 1); gl.uniform2f(U.texel, 1 / 216, 1 / 170); gl.uniform1f(U.mopen, MV.J / 32); gl.bindTexture(gl.TEXTURE_2D, STYLE === "cartoon" ? GLS.mouthToon : GLS.mouth); gl.bindBuffer(gl.ARRAY_BUFFER, GLS.sPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.sPos);
     attribs(GLS.sPos, GLS.sUV); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, GLS.sIb); gl.drawElements(gl.TRIANGLES, M.sIdx.length, gl.UNSIGNED_SHORT, 0);
   }
   gl.uniform1f(U.mode, 0); gl.uniform1f(U.blink, blink);
   gl.uniform4f(U.eye1, GLS.eyes[0][0], GLS.eyes[0][1], GLS.eyes[0][2], GLS.eyes[0][3]); gl.uniform4f(U.eye2, GLS.eyes[1][0], GLS.eyes[1][1], GLS.eyes[1][2], GLS.eyes[1][3]);
   gl.uniform2f(U.texel, 1 / 645, 1 / 660);
-  gl.bindTexture(gl.TEXTURE_2D, GLS.dog); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, GLS.ib);
+  gl.bindTexture(gl.TEXTURE_2D, STYLE === "cartoon" ? GLS.dogToon : GLS.dog); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, GLS.ib);
   [[M.up, 1], [M.lo, 2]].forEach(function (pp) {
     gl.uniform1f(U.part, pp[1]); gl.bindBuffer(gl.ARRAY_BUFFER, GLS.pos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pp[0]);
     attribs(GLS.pos, GLS.muv); gl.drawElements(gl.TRIANGLES, M.idx.length, gl.UNSIGNED_SHORT, 0);
@@ -508,15 +508,15 @@ function placeTicker(v) {
 }
 
 /* ---------------- start ---------------- */
-var IMGS = {}, left = 4;
-["bg", "dog", "fg", "mouth"].forEach(function (name) {
+var IMGS = {}, left = 6;
+["bg", "dog", "fg", "mouth", "dog_toon", "mouth_toon"].forEach(function (name) {
   var im = new Image();
   im.onload = function () { IMGS[name] = im; if (--left) return;
     buildMesh();
     try { setupGL(IMGS); } catch (e) { document.body.insertAdjacentHTML("beforeend", "<p style='color:#fff;position:fixed;top:40%;width:100%;text-align:center'>This phone can't draw Zuzu (no WebGL).</p>"); }
     requestAnimationFrame(frame);
   };
-  im.src = "zuzu/" + name + (name === "bg" || name === "mouth" ? ".jpg" : ".webp");
+  im.src = "zuzu/" + name + (name === "bg" || name === "mouth" || name === "mouth_toon" ? ".jpg" : ".webp");
 });
 nvCheck();
 if (window.speechSynthesis) speechSynthesis.getVoices();
@@ -529,9 +529,15 @@ $("mic").addEventListener("click", listen);
 $("kbBtn").addEventListener("click", function () { nvUnlock(); showType(!$("typeForm").classList.contains("show")); });
 $("typeForm").addEventListener("submit", function (e) { e.preventDefault(); nvUnlock(); var v = $("typeIn").value; $("typeIn").value = ""; send(v); });
 cv.addEventListener("click", onStageTap);
-var skb = $("sketchBtn"); skb.textContent = "\u270f\ufe0f"; skb.style.opacity = SKETCH ? 1 : .6;
-document.body.classList.toggle("bw", SKETCH);
-skb.addEventListener("click", function () { SKETCH = !SKETCH; store("zuzu-sketch", SKETCH ? "on" : "off"); skb.style.opacity = SKETCH ? 1 : .6; document.body.classList.toggle("bw", SKETCH); });
+/* the look button cycles cartoon -> pencil (black and white) -> photo */
+var skb = $("sketchBtn"), LOOK_NAMES = { cartoon: "Cartoon", pencil: "Pencil sketch", photo: "Photo" };
+function applyStyle(say) {
+  SKETCH = STYLE === "pencil"; document.body.classList.toggle("bw", SKETCH);
+  skb.textContent = STYLE === "cartoon" ? "\ud83c\udfa8" : STYLE === "pencil" ? "\u270f\ufe0f" : "\ud83d\udcf7"; skb.setAttribute("aria-label", "Look: " + LOOK_NAMES[STYLE] + ". Tap to change");
+  if (say) { var h = $("hint"), old = h.dataset.text || h.textContent; h.dataset.text = old; h.textContent = "Look: " + LOOK_NAMES[STYLE]; clearTimeout(applyStyle.t); applyStyle.t = setTimeout(function () { h.textContent = old; }, 1800); }
+}
+applyStyle(false);
+skb.addEventListener("click", function () { STYLE = STYLES[(STYLES.indexOf(STYLE) + 1) % STYLES.length]; store("zuzu-style", STYLE); applyStyle(true); });
 var vb = $("voiceBtn"); vb.setAttribute("aria-pressed", NV.off ? "false" : "true");
 vb.addEventListener("click", function () {
   nvUnlock(); NV.off = !NV.off; store("zuzu-voice", NV.off ? "off" : "on"); vb.setAttribute("aria-pressed", NV.off ? "false" : "true"); voiceNote();
