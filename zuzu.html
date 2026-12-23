@@ -10,6 +10,7 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: #0d1a40; overflow: hidden; font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); touch-action: manipulation; }
   #stage, .layer { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+  .vsrc { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
   .layer { pointer-events: none; } #bgc { z-index: 0; } #stage { z-index: 1; } #fgc { z-index: 1; }
   #zzz { position: fixed; z-index: 2; display: none; pointer-events: none; font: 800 28px Montserrat, system-ui, sans-serif; color: #3d4a8f; -webkit-text-stroke: 1.5px #fff; }
   #zzz span { position: absolute; animation: zz 2.4s infinite ease-out; opacity: 0; }
@@ -59,6 +60,8 @@
 <canvas id="bgc" class="layer" aria-hidden="true"></canvas>
 <canvas id="stage" aria-label="Zuzu, the talking dog"></canvas>
 <canvas id="fgc" class="layer" aria-hidden="true"></canvas>
+<video id="vA" class="vsrc" src="zuzu/zuzu_clips.mp4" muted playsinline preload="auto" aria-hidden="true"></video>
+<video id="vB" class="vsrc" src="zuzu/zuzu_clips.mp4" muted playsinline preload="auto" aria-hidden="true"></video>
 <div id="zzz" aria-hidden="true"><span>z</span><span>z</span><span>z</span></div>
 <div class="top">
   <div class="name">Zuzu <small id="status">napping</small></div>
@@ -91,278 +94,144 @@ function deviceId() {
 }
 function sstep(a, b, x) { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }
 
-/* ---------------- the scene: news studio, 3D Zuzu, anchor desk ----------------
-   The studio (behind) and the desk (in front) are pictures on their own canvases. Zuzu is a real 3D character,
-   built from smooth blended shapes and lit like an animated film, rendered every frame by a shader on the phone's
-   graphics chip. World units: her head is about 2 units wide; C maps the world origin into the 756 x 1008 scene. */
-var SW = 756, SH = 1008, C = { x: 378, y: 452, u: 104 };
+/* ---------------- the scene: news studio, Zuzu on video, anchor desk ----------------
+   Zuzu is real video made by an AI from her photo: two clips of her talking, cut out of their background frame by
+   frame and packed side by side (colour on the left, her shape on the right). Two players crossfade between
+   stretches of it: talking stretches while her voice is sounding, quiet stretches when it pauses or she listens. */
+var SW = 756, SH = 1008, FR = { x: 166, y: 258, w: 424, h: 424 };
+var CLIPS = {
+  talk: [[0.708, 2.333], [3.667, 6.083], [6.333, 7.875], [9.417, 10.833], [11.917, 15.208], [15.625, 16.708], [17.083, 19.667], [20.333, 21.833],
+         [22.25, 23.5], [23.875, 25.208], [25.375, 27.458], [28.708, 29.5], [29.875, 31.667], [33.042, 34.375], [34.667, 35.25], [36.583, 38.208], [38.75, 39.917]],
+  quiet: [[40.1, 44.6], [44.6, 49.2], [49.2, 53.6], [53.6, 55.04], [2.708, 3.667], [7.875, 9.417], [10.833, 11.917]],
+  listen: [[55.2, 58.6], [58.6, 62.0], [62.0, 65.08]],
+  happy: [[65.5, 70.9]]
+};
 var cv = $("stage"), bgc = $("bgc"), fgc = $("fgc"), IMGS = {}, GLS = null;
 var gl = cv.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false });
 function fit() {
-  var dpr = window.devicePixelRatio || 1, W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  var dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
   var s = Math.max(W / SW, H / SH), ox = W / 2 - 378 * s, oy = H * .5 - 480 * s;
   ox = Math.min(0, Math.max(W - SW * s, ox)); oy = Math.min(0, Math.max(H - SH * s, oy));
   return { W: W, H: H, s: s, ox: ox, oy: oy, dpr: dpr };
 }
 var LAST_FIT = "";
 function drawStatic(v) {
-  var key = [v.W, v.H].join();
-  if (key === LAST_FIT) return; LAST_FIT = key;
+  var key = [v.W, v.H].join(); if (key === LAST_FIT) return; LAST_FIT = key;
   [[bgc, IMGS.bg], [fgc, IMGS.fg]].forEach(function (p) {
     var c = p[0], x = c.getContext("2d"); c.width = v.W; c.height = v.H;
-    x.fillStyle = "#0d1a40"; if (p[1] === IMGS.bg) x.fillRect(0, 0, v.W, v.H);
+    if (p[1] === IMGS.bg) { x.fillStyle = "#0d1a40"; x.fillRect(0, 0, v.W, v.H); }
     x.setTransform(v.s, 0, 0, v.s, v.ox, v.oy); x.drawImage(p[1], 0, 0, SW, SH);
   });
 }
-
-var VS = "attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }";
-var FS = [
-"precision highp float;",
-"uniform vec2 res; uniform vec4 view; uniform vec3 place; uniform float rs;",
-"uniform vec3 head; uniform vec3 hoff; uniform float sq; uniform float jaw; uniform float mw; uniform vec2 lids; uniform float squint;",
-"uniform float brow; uniform float furrow; uniform vec2 look; uniform vec4 ears; uniform float tuft; uniform float breathe; uniform float tongue;",
-"uniform float nose; uniform float t;",
-"mat3 rx(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }",
-"mat3 ry(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }",
-"mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }",
-"float sdE(vec3 p, vec3 r) { float k0 = length(p / r); float k1 = length(p / (r * r)); return k0 * (k0 - 1.0) / k1; }",
-"float smin(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }",
-"float curls(vec3 p) { return 0.016 * sin(p.x * 15.0 + 2.0 * sin(p.y * 6.0)) * sin(p.y * 14.0 + 2.0 * sin(p.z * 5.0)) * sin(p.z * 15.0 + 2.0 * sin(p.x * 5.0)); }",
-"mat3 HR; vec3 PIV = vec3(0.0, -1.0, 0.0);",
-"vec3 toHead(vec3 p) { vec3 q = p - PIV - hoff; q = HR * q; q.y /= (1.0 + sq * 0.06); q.x /= (1.0 - sq * 0.04); return q + PIV; }",
-"const vec3 HINGE = vec3(0.0, -0.40, 0.30);",
-"vec3 toJaw(vec3 h) { vec3 q = h - HINGE; q = rx(-jaw) * q; q.x /= mw; return q + HINGE; }",
-"/* material ids: 1 fur, 2 ear, 3 nose, 4 eye, 5 mouth, 6 tongue, 7 collar, 8 tag, 9 lid, 10 muzzle */",
-"vec2 U(vec2 a, vec2 b) { return a.x < b.x ? a : b; }",
-"vec2 map(vec3 p) {",
-"  /* body: chest and shoulders, breathing */",
-"  vec3 b = p; b.y -= breathe * 0.02;",
-"  float body = sdE(b - vec3(0.0, -2.05, 0.05), vec3(1.25, 1.05, 0.85));",
-"  body = smin(body, sdE(b - vec3(0.0, -1.15, 0.0), vec3(0.62, 0.55, 0.55)), 0.35) + curls(b);",
-"  vec2 r = vec2(body, 1.0);",
-"  float col = length(vec2(length((b - vec3(0.0, -1.34, 0.04)).xz) - 0.66, b.y + 1.34)) - 0.075;",
-"  r = U(r, vec2(col, 7.0));",
-"  r = U(r, vec2(length(b - vec3(0.14, -1.5, 0.72)) - 0.09, 8.0));",
-"  /* head */",
-"  vec3 h = toHead(p);",
-"  float sk = sdE(h - vec3(0.0, 0.12, 0.0), vec3(0.98, 0.9, 0.92));",
-"  sk = smin(sk, sdE(h - vec3(tuft * 0.15, 0.92, 0.12), vec3(0.42, 0.24, 0.36)), 0.22);",
-"  float mz = sdE(h - vec3(0.0, -0.22, 0.70), vec3(0.5, 0.30, 0.46));",
-"  mz = smin(mz, sdE(h - vec3(0.0, -0.35, 0.98), vec3(0.34 * mw, 0.15, 0.27)), 0.1);",
-"  float hd = smin(sk, mz, 0.28) + curls(h);",
-"  r = U(r, vec2(hd, 1.0));",
-"  /* brows */",
-"  for (int i = 0; i < 2; i++) { float s = i == 0 ? -1.0 : 1.0;",
-"    vec3 q = h - vec3(s * 0.36, 0.40 + brow * 0.07, 0.70); q = rz(s * (furrow * 0.35 - brow * 0.1)) * q;",
-"    r = U(r, vec2(sdE(q, vec3(0.16, 0.055, 0.09)) + curls(h) * 0.5, 10.0)); }",
-"  /* ears: hang from the sides, swing on their own */",
-"  for (int i = 0; i < 2; i++) { float s = i == 0 ? -1.0 : 1.0; float sw = i == 0 ? ears.x : ears.z; float fw = i == 0 ? ears.y : ears.w;",
-"    vec3 q = h - vec3(s * 0.84, 0.40, -0.04); q = rz(-(s * 0.18 + sw)) * rx(fw) * q;",
-"    q.x -= s * 0.06 * q.y * q.y;",
-"    r = U(r, vec2(sdE(q - vec3(0.0, -0.62, 0.0), vec3(0.27, 0.74, 0.16)) + curls(q * 1.2), 2.0)); }",
-"  /* eyes and lids */",
-"  for (int i = 0; i < 2; i++) { float s = i == 0 ? -1.0 : 1.0; vec3 q = h - vec3(s * 0.36, 0.11, 0.76);",
-"    r = U(r, vec2(length(q) - 0.2, 4.0));",
-"    float lt = mix(0.215, -0.215, i == 0 ? lids.x : lids.y);",
-"    float up = max(length(q) - 0.206, lt - q.y);",
-"    float lo = max(length(q) - 0.206, q.y - mix(-0.215, -0.03, squint));",
-"    r = U(r, vec2(min(up, lo), 9.0)); }",
-"  /* nose */",
-"  vec3 nq = h - vec3(0.0, -0.20, 1.26); nq.x /= 1.0 + nose * 0.25; nq.y *= 1.0 + nose * 0.25;",
-"  r = U(r, vec2(sdE(nq, vec3(0.2, 0.135, 0.13)), 3.0));",
-"  /* jaw, mouth and tongue */",
-"  vec3 j = toJaw(h);",
-"  r = U(r, vec2(sdE(j - vec3(0.0, -0.61, 0.80), vec3(0.34, 0.15, 0.31)) + curls(j) * 0.5, 1.0));",
-"  /* the inside of the mouth stretches open with the jaw */",
-"  vec3 mi = h - HINGE; mi = rx(-jaw * 0.5) * mi; mi += HINGE; mi.x /= mw;",
-"  r = U(r, vec2(sdE(mi - vec3(0.0, -0.50 - jaw * 0.12, 0.74), vec3(0.25, 0.09 + jaw * 0.28, 0.29)), 5.0));",
-"  vec3 tq = j - vec3(0.0, -0.50 - tongue * 0.12, 0.84 + tongue * 0.24); tq.x += sin(t * 6.0) * 0.02 * tongue;",
-"  r = U(r, vec2(sdE(tq, vec3(0.17, 0.045 + tongue * 0.02, 0.24 + tongue * 0.08)), 6.0));",
-"  return r;",
-"}",
-"vec3 nrm(vec3 p) { vec2 e = vec2(0.002, -0.002);",
-"  return normalize(e.xyy * map(p + e.xyy).x + e.yyx * map(p + e.yyx).x + e.yxy * map(p + e.yxy).x + e.xxx * map(p + e.xxx).x); }",
-"float ao(vec3 p, vec3 n) { float o = 0.0, w = 1.0; for (int i = 1; i <= 4; i++) { float d = 0.06 * float(i); o += w * (d - map(p + n * d).x); w *= 0.6; } return clamp(1.0 - 2.2 * o, 0.0, 1.0); }",
-"vec3 furColor(vec3 h, vec3 n, float m) {",
-"  vec3 brown = vec3(0.58, 0.38, 0.27), light = vec3(0.76, 0.58, 0.46), white = vec3(0.95, 0.91, 0.86);",
-"  if (m == 2.0) return vec3(0.44, 0.27, 0.19);",
-"  if (m == 9.0) return brown * 0.95;",
-"  vec3 c = brown;",
-"  float mzd = length((h - vec3(0.0, -0.36, 0.8)) / vec3(0.55, 0.38, 0.5));",
-"  c = mix(c, light, 1.0 - smoothstep(0.7, 1.1, mzd));",
-"  float bw = 0.09 + 0.22 * smoothstep(0.0, -0.32, h.y);",
-"  float blaze = (1.0 - smoothstep(bw, bw + 0.05, abs(h.x))) * smoothstep(0.2, 0.5, h.z) * (1.0 - smoothstep(0.62, 0.72, h.y)) * smoothstep(-0.55, -0.35, h.y);",
-"  c = mix(c, white, blaze);",
-"  if (m == 10.0) c = mix(light, white, 0.25);",
-"  return c;",
-"}",
-"void main() {",
-"  vec2 fc = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y) * rs;",
-"  vec2 sc = (fc - view.zw) / view.x;",
-"  vec2 w = vec2((sc.x - place.x) / place.z, -(sc.y - place.y) / place.z);",
-"  if (abs(w.x) > 2.2 || w.y > 1.8 || w.y < -3.3) { gl_FragColor = vec4(0.0); return; }",
-"  HR = rz(-head.z) * rx(-head.y) * ry(-head.x);",
-"  vec3 ro = vec3(0.0, 0.2, 8.0), P = vec3(w, 0.0), rd = normalize(P - ro);",
-"  float tt = 5.5, md = 1e9, mt = 0.0; vec2 h = vec2(0.0); bool hit = false; float pix = 1.6 / place.z / view.x * rs * 8.0 / 8.0;",
-"  for (int i = 0; i < 90; i++) {",
-"    vec3 p = ro + rd * tt; h = map(p);",
-"    if (h.x < md) { md = h.x; mt = tt; }",
-"    if (h.x < 0.0015) { hit = true; break; }",
-"    tt += h.x * 0.9; if (tt > 11.0) break; }",
-"  float alpha = hit ? 1.0 : 1.0 - smoothstep(0.0, pix * 1.5, md);",
-"  if (alpha <= 0.0) { gl_FragColor = vec4(0.0); return; }",
-"  if (!hit) { tt = mt; h = map(ro + rd * tt); }",
-"  vec3 p = ro + rd * tt, n = nrm(p), hp = toHead(p), L = normalize(vec3(-0.55, 0.75, 0.65)), V = -rd;",
-"  float m = h.y; vec3 base; float spec = 0.0, shin = 20.0;",
-"  if (m == 3.0) { base = vec3(0.17, 0.1, 0.09); spec = 0.9; shin = 50.0; }",
-"  else if (m == 5.0) { base = vec3(0.2, 0.04, 0.05); }",
-"  else if (m == 6.0) { base = vec3(0.9, 0.42, 0.48); spec = 0.35; shin = 30.0; }",
-"  else if (m == 7.0) { base = vec3(0.16, 0.36, 0.26); spec = 0.25; }",
-"  else if (m == 8.0) { base = vec3(0.86, 0.74, 0.42); spec = 0.8; shin = 60.0; }",
-"  else if (m == 4.0) {",
-"    float s = hp.x < 0.0 ? -1.0 : 1.0; vec3 q = normalize(hp - vec3(s * 0.36, 0.11, 0.76));",
-"    vec3 I = normalize(vec3(look.x * 0.45, look.y * 0.35, 1.0)); float a = acos(clamp(dot(q, I), -1.0, 1.0));",
-"    vec3 iris = mix(vec3(0.42, 0.24, 0.13), vec3(0.2, 0.1, 0.05), smoothstep(0.2, 0.62, a));",
-"    base = mix(iris, vec3(0.03, 0.02, 0.02), 1.0 - smoothstep(0.26, 0.3, a));",
-"    base = mix(base, vec3(0.28, 0.16, 0.1), smoothstep(0.62, 0.7, a)); spec = 1.6; shin = 90.0; }",
-"  else { base = furColor(hp, n, m);",
-"    if (m == 1.0 && hp.y < -1.0 + 0.0) { }",
-"    if (m == 1.0 && p.y < -1.2) { vec3 b = p; float bib = (1.0 - smoothstep(0.32, 0.42, abs(b.x) - (b.y + 1.3) * 0.25)) * smoothstep(0.2, 0.5, b.z) * smoothstep(-1.2, -1.42, b.y);",
-"      base = mix(base, vec3(0.95, 0.91, 0.86), bib); } }",
-"  float dif = clamp((dot(n, L) + 0.25) / 1.25, 0.0, 1.0);",
-"  float fill = clamp(0.5 + 0.5 * dot(n, normalize(vec3(0.7, -0.1, 0.6))), 0.0, 1.0);",
-"  float rim = pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0);",
-"  float occ = ao(p, n);",
-"  vec3 col = base * (0.28 * occ + 0.95 * dif * vec3(1.0, 0.96, 0.88) * mix(0.55, 1.0, occ) + 0.22 * fill * vec3(0.7, 0.8, 1.0) * occ);",
-"  col += rim * vec3(0.45, 0.6, 1.0) * 0.45 * occ;",
-"  col += spec * pow(clamp(dot(reflect(-L, n), V), 0.0, 1.0), shin) * vec3(1.0);",
-"  if (m == 4.0) { vec3 q = normalize(hp - vec3((hp.x < 0.0 ? -1.0 : 1.0) * 0.36, 0.11, 0.76)); col += vec3(1.0) * smoothstep(0.985, 0.995, dot(q, normalize(vec3(-0.35, 0.45, 0.82)))); }",
-"  col = pow(col, vec3(0.92));",
-"  gl_FragColor = vec4(col * alpha, alpha);",
-"}"].join("\n");
-
-function setupGL() {
-  function sh(type, src) { var o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
-  var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
-  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
-  gl.useProgram(pr);
-  var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  var a = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-  var U = {}; ["res", "view", "place", "rs", "head", "hoff", "sq", "jaw", "mw", "lids", "squint", "brow", "furrow", "look", "ears", "tuft", "breathe", "tongue", "nose", "t"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
-  GLS = { U: U, scale: .75, slow: 0, fast: 0 };
+/* two players on the same clip file, so a jump to another stretch can fade instead of popping */
+var V = { el: [$("vA"), $("vB")], cur: 0, seg: null, kind: "quiet", fade: 1, fadeFrom: 0, fadeAt: 0, pending: null, started: false };
+function pick(kind, avoid) {
+  var list = CLIPS[kind], s;
+  for (var k = 0; k < 4; k++) { s = list[Math.floor(Math.random() * list.length)]; if (s !== avoid) break; }
+  return s;
 }
-
-/* ---------------- how she moves: springs for every part ---------------- */
-function Spring(k, z, x) { this.x = x || 0; this.v = 0; this.k = k; this.c = 2 * Math.sqrt(k) * z; }
-Spring.prototype.step = function (goal, dt) { var a = this.k * (goal - this.x) - this.c * this.v; this.v += a * dt; this.x += this.v * dt; return this.x; };
-var Z = { state: "sleep", lastT: 0, lvl: 0, lvlSlow: 0, pose: { turn: 0, nod: 0, tilt: 0 }, poseAt: 0, look: { x: 0, y: 0 }, lookAt: 0, eyeX: 0, eyeY: 0,
-  blinkAt: 1500, blinkT: -1, brow: 0, furrow: 0, squint: 0, jaw: 0, mw: 1, tongue: 0, pantUntil: 0, sniffAt: 0, boopAt: -1e9, kickAt: 0,
-  turn: new Spring(70, .78), nod: new Spring(80, .74), tilt: new Spring(55, .78), sq: new Spring(220, .35),
-  earSL: new Spring(30, .22), earSR: new Spring(30, .22), earFL: new Spring(30, .25), earFR: new Spring(30, .25), tuft: new Spring(50, .22), nose: new Spring(300, .3) };
-var VIS = { a: [1, 1], o: [.85, .82], u: [.6, .78], e: [.7, 1.08], i: [.55, 1.08], y: [.5, 1.06], m: [0, 1], b: [0, 1], p: [0, 1], f: [.15, 1], v: [.15, 1],
-  w: [.4, .8], r: [.45, .9], l: [.45, 1], t: [.4, 1], d: [.4, 1], n: [.35, 1], s: [.25, 1.05], z: [.25, 1.05], h: [.6, 1], k: [.45, 1], g: [.45, 1], c: [.4, 1.02] };
-function newPose(now, mode) {
-  var P = Z.pose, r = Math.random;
-  if (mode === "listen") { P.turn = (r() - .5) * 4; P.nod = -2; P.tilt = (P.tilt >= 0 ? 1 : -1) * (.18 + r() * .06); Z.poseAt = now + 1800 + r() * 2200; }
-  else if (mode === "talk") { P.turn = (r() - .5) * 9; P.nod = 1 + r() * 3; P.tilt = (r() - .5) * .1; Z.poseAt = now + 900 + r() * 1500; }
-  else if (mode === "think") { P.turn = 7; P.nod = -4; P.tilt = -.1; Z.poseAt = now + 5000; }
-  else if (r() < .22) { P.tilt = (r() < .5 ? -1 : 1) * (.18 + r() * .08); P.turn = (r() - .5) * 5; P.nod = -2; Z.poseAt = now + 1400 + r() * 900; }
-  else {
-    P.turn = (r() - .5) * 18; P.nod = (r() - .5) * 7; P.tilt = (r() - .5) * .08; Z.poseAt = now + 1300 + r() * 2600;
-    if (r() < .25) Z.sniffAt = now + 250; else if (r() < .25) Z.pantUntil = now + 2600;
+function nextAfter(kind, t) {
+  /* the stretch of this kind that starts right where we are, if there is one (then we just keep playing) */
+  var list = CLIPS[kind];
+  for (var i = 0; i < list.length; i++) if (list[i][0] >= t - .06 && list[i][0] <= t + .12) return list[i];
+  return null;
+}
+function jump(kind, seg) {
+  seg = seg || pick(kind, V.seg);
+  var nxt = 1 - V.cur, el = V.el[nxt];
+  V.pending = { idx: nxt, seg: seg, kind: kind };
+  try { el.currentTime = seg[0]; } catch (e) {}
+  var p = el.play(); if (p && p.catch) p.catch(function () {});
+}
+V.el.forEach(function (el, i) {
+  el.addEventListener("seeked", function () {
+    if (!V.pending || V.pending.idx !== i) return;
+    V.fadeFrom = V.cur; V.cur = i; V.seg = V.pending.seg; V.kind = V.pending.kind; V.pending = null; V.fade = 0; V.fadeAt = performance.now();
+  });
+});
+function wantKind() {
+  /* talking stretches only while her voice is actually sounding; the head-tilt clip while she listens or thinks;
+     the tongue-out clip for a moment after a boop or waking up; otherwise her calm idle footage */
+  var now = performance.now();
+  if (voicePlaying() && voiceLevel() > .14) Z.voiceAt = now;
+  if (now - (Z.voiceAt || 0) < 260) return "talk";
+  if (now < (Z.happyUntil || 0)) return "happy";
+  if (Z.state === "listening" || Z.state === "thinking") return "listen";
+  return "quiet";
+}
+function beHappy(ms) { Z.happyUntil = performance.now() + ms; }
+function steer() {
+  if (!V.started) return;
+  var want = wantKind(), el = V.el[V.cur], t = el.currentTime;
+  if (V.pending) return;
+  if (want !== V.kind) { jump(want); return; }
+  if (V.seg && t >= V.seg[1] - .04) {
+    var cont = nextAfter(want, t);
+    if (cont) V.seg = cont; else jump(want);
   }
-  /* the eyes get there first, then the head follows */
-  Z.look.x = Math.max(-1, Math.min(1, P.turn / 9 + (r() - .5) * .3)); Z.look.y = Math.max(-1, Math.min(1, -P.nod / 6));
-  if (mode === "think") { Z.look.x = .8; Z.look.y = .8; }
-  if (mode === "listen" || mode === "talk") { Z.look.x *= .4; Z.look.y = 0; }
-  Z.lookAt = now + 400 + r() * 900;
-  if (r() < .4) Z.blinkT = 0;
+  el.playbackRate = Z.state === "sleep" ? .6 : 1;
 }
-function spokenIndex() {
-  var sp = BUB.cur; if (!sp || !sp.started) return -1;
-  if (sp.phone) return PH.on ? Math.floor((performance.now() - PH.start) / PH.dur * sp.text.length) : -1;
-  if (!NV.ctx || NV.cur !== sp) return -1;
-  var t = NV.ctx.currentTime, n = -1;
-  sp.segs.forEach(function (s) { if (s.st != null && t >= s.st) n = s.c0 + s.len * Math.min(1, (t - s.st) / s.dur); });
-  return Math.floor(n);
+function setupGL() {
+  var vs = "attribute vec2 p; uniform vec4 rect; uniform vec4 view; uniform vec2 res; varying vec2 uv;" +
+    "void main() { uv = p; vec2 s = (rect.xy + p * rect.zw) * view.x + view.zw; gl_Position = vec4(s.x / res.x * 2.0 - 1.0, 1.0 - s.y / res.y * 2.0, 0.0, 1.0); }";
+  var fs = "precision mediump float; varying vec2 uv; uniform sampler2D a; uniform sampler2D b; uniform float mixv;" +
+    "vec4 px(sampler2D t) { vec3 c = texture2D(t, vec2(uv.x * 0.5, uv.y)).rgb; float al = texture2D(t, vec2(0.5 + uv.x * 0.5, uv.y)).r; return vec4(c * al, al); }" +
+    "void main() { vec4 c = mix(px(a), px(b), mixv); float edge = smoothstep(0.0, 0.015, uv.x) * smoothstep(0.0, 0.015, 1.0 - uv.x) * smoothstep(0.0, 0.015, uv.y); gl_FragColor = c * edge; }";
+  function sh(type, src) { var o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
+  var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
+  var bf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  var ap = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+  var U = {}; ["rect", "view", "res", "a", "b", "mixv"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
+  function tex(unit) { var t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0])); return t; }
+  GLS = { U: U, t: [tex(0), tex(1)] };
+  gl.uniform1i(U.a, 0); gl.uniform1i(U.b, 1);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 }
+var Z = { state: "sleep", voiceAt: 0 };
 function frame(now) {
   requestAnimationFrame(frame);
   if (!GLS) return;
-  var dt = Math.min(.05, Math.max(.004, (now - (Z.lastT || now - 16)) / 1000)), rawDt = (now - (Z.lastT || now - 16)) / 1000; Z.lastT = now;
-  function ease(cur, goal, rate) { return cur + (goal - cur) * (1 - Math.exp(-rate * dt)); }
-  var t = now / 1000, talking = voicePlaying();
-  var mode = talking ? "talk" : Z.state === "listening" ? "listen" : Z.state === "thinking" ? "think" : Z.state;
-  if (mode !== Z.lastMode) { Z.lastMode = mode; Z.poseAt = 0; }
-  if (mode !== "sleep" && now > Z.poseAt) newPose(now, mode);
-  if (mode !== "sleep" && now > Z.lookAt) { Z.look.x = Math.max(-1, Math.min(1, Z.look.x + (Math.random() - .5) * (mode === "idle" ? .9 : .35))); Z.look.y = Math.max(-.8, Math.min(.8, Z.look.y + (Math.random() - .5) * .35)); Z.lookAt = now + 500 + Math.random() * 1600; }
-  var jawGoal = 0, mwGoal = 1, browGoal = 0, furrowGoal = 0, squintGoal = 0, tongueGoal = 0, lidBase = .02;
-  if (talking) {
-    var lv = voiceLevel(); Z.lvl = ease(Z.lvl, lv, lv > Z.lvl ? 30 : 16); Z.lvlSlow = ease(Z.lvlSlow, lv, 3);
-    var idx = spokenIndex(), ch = idx >= 0 && BUB.cur ? (BUB.cur.text.charAt(idx) || " ").toLowerCase() : "a", vz = VIS[ch] || (/[a-z]/.test(ch) ? [.5, 1] : [.08, 1]);
-    var loud = Math.min(1.1, Math.max(0, (Z.lvl - .08) / .6));
-    jawGoal = loud * (.3 + .7 * vz[0]) * (vz[0] === 0 ? .25 : 1); mwGoal = vz[1];
-    if (Z.lvl > .6 && Z.lvl - Z.lvlSlow > .3 && now - Z.kickAt > 360) { Z.kickAt = now; Z.nod.v += 22 + 16 * Math.random(); Z.sq.v += .8; Z.brow = Math.min(1, Z.brow + .4); }
-    var near = BUB.cur ? BUB.cur.text.slice(Math.max(0, idx - 3), idx + 6) : "";
-    browGoal = .25 + (/[!?]/.test(near) ? .6 : 0); squintGoal = /!/.test(near) ? .45 : .1;
-  } else if (mode === "listen") { browGoal = .8; lidBase = 0; }
-  else if (mode === "think") { furrowGoal = 1; lidBase = .25; }
-  else if (mode === "sleep") { lidBase = 1; }
-  else if (now < Z.pantUntil) { jawGoal = .5 + .14 * Math.sin(t * 2 * Math.PI * 2.4); tongueGoal = 1; squintGoal = .35; }
-  if (!talking) Z.lvl = Z.lvlSlow = 0;
-  Z.jaw = ease(Z.jaw, jawGoal, talking ? (jawGoal > Z.jaw ? 24 : 16) : 9); Z.mw = ease(Z.mw, mwGoal, 16);
-  Z.brow = ease(Z.brow, browGoal, 8); Z.furrow = ease(Z.furrow, furrowGoal, 6); Z.squint = ease(Z.squint, squintGoal, 8); Z.tongue = ease(Z.tongue, tongueGoal, 6);
-  if (Z.state === "sleep") { Z.pose.turn = 0; Z.pose.nod = 8 + 1.5 * Math.sin(t * 1.2); Z.pose.tilt = .12; }
-  var vx = Z.turn.v, vr = Z.tilt.v, vn = Z.nod.v;
-  var turn = Z.turn.step(Z.pose.turn, dt), nod = Z.nod.step(Z.pose.nod, dt), tilt = Z.tilt.step(Z.pose.tilt, dt), sq = Z.sq.step(0, dt);
-  /* ears and tuft drag behind the head, then swing back and settle */
-  var perk = mode === "listen" ? .2 : 0, k = 60 * dt;
-  Z.earSL.v += (vr * .25 + vx * .003) * k; Z.earSR.v += (vr * .25 + vx * .003) * k; Z.earFL.v += (-vn * .005 + vx * .002) * k; Z.earFR.v += (-vn * .005 - vx * .002) * k; Z.tuft.v += (-vx * .012 - vr * .35) * k;
-  function lim(x, m) { return Math.max(-m, Math.min(m, x)); }
-  var eSL = lim(Z.earSL.step(-perk * .5, dt), .3), eSR = lim(Z.earSR.step(perk * .5, dt), .3), eFL = lim(Z.earFL.step(perk * .5, dt), .3), eFR = lim(Z.earFR.step(perk * .5, dt), .3), tuft = lim(Z.tuft.step(0, dt), .6);
-  Z.eyeX = ease(Z.eyeX, Z.look.x * .7, 30); Z.eyeY = ease(Z.eyeY, Z.look.y * .7, 30);
-  if (Z.blinkT < 0 && now > Z.blinkAt) { Z.blinkT = 0; Z.blinkAt = now + 2200 + Math.random() * 3500; if (Math.random() < .15) Z.dbl = true; }
-  var bl = 0;
-  if (Z.blinkT >= 0) { Z.blinkT += dt * 1000; var bb = Z.blinkT; bl = bb < 70 ? bb / 70 : bb < 110 ? 1 : Math.max(0, 1 - (bb - 110) / 120); if (bb > 230) { Z.blinkT = Z.dbl ? -60 : -1; Z.dbl = false; } }
-  else if (Z.blinkT < -1) Z.blinkT += dt * 1000;
-  var booping = now - Z.boopAt < 450, lid = Math.max(lidBase, bl, booping ? .95 : 0), squint = Math.max(Z.squint, booping ? .8 : 0);
-  var nose = Z.nose.step(0, dt), sniff = now - Z.sniffAt > 0 && now - Z.sniffAt < 900 ? Math.sin((now - Z.sniffAt) / 900 * Math.PI * 7) * (1 - (now - Z.sniffAt) / 900) : 0;
-  var breathe = Math.sin(t * (Z.state === "sleep" ? 1.5 : 2.1));
-
+  steer();
   var v = fit(); Z.view = v; drawStatic(v);
-  /* adapt the resolution so she always moves smoothly */
-  if (rawDt > .034) { if (++GLS.slow > 20 && GLS.scale > .4) { GLS.scale = Math.max(.4, GLS.scale - .1); GLS.slow = 0; } } else GLS.slow = Math.max(0, GLS.slow - 1);
-  var rw = Math.round(v.W * GLS.scale), rh = Math.round(v.H * GLS.scale);
-  if (cv.width !== rw || cv.height !== rh) { cv.width = rw; cv.height = rh; }
+  if (cv.width !== v.W || cv.height !== v.H) { cv.width = v.W; cv.height = v.H; }
   var U = GLS.U;
-  gl.viewport(0, 0, rw, rh);
-  gl.uniform2f(U.res, rw, rh); gl.uniform1f(U.rs, v.W / rw); gl.uniform4f(U.view, v.s, 0, v.ox, v.oy); gl.uniform3f(U.place, C.x, C.y, C.u);
-  gl.uniform3f(U.head, turn * .032, nod * .035, -tilt); gl.uniform3f(U.hoff, turn * .01, -nod * .008 + breathe * .01, 0); gl.uniform1f(U.sq, sq);
-  gl.uniform1f(U.jaw, Z.jaw * .42); gl.uniform1f(U.mw, Z.mw); gl.uniform2f(U.lids, lid, lid); gl.uniform1f(U.squint, squint);
-  gl.uniform1f(U.brow, Z.brow); gl.uniform1f(U.furrow, Z.furrow); gl.uniform2f(U.look, Z.eyeX, Z.eyeY);
-  gl.uniform4f(U.ears, eSL, eFL, eSR, eFR); gl.uniform1f(U.tuft, tuft); gl.uniform1f(U.breathe, breathe); gl.uniform1f(U.tongue, Z.tongue);
-  gl.uniform1f(U.nose, nose + Math.abs(sniff) * .3); gl.uniform1f(U.t, t);
-  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  drawZzz(now, v);
+  gl.viewport(0, 0, v.W, v.H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  /* upload the two players' current frames; fade from the old one to the new one */
+  var f = Math.min(1, (now - V.fadeAt) / 260); V.fade = f;
+  var top = V.cur, under = V.fadeFrom;
+  [under, top].forEach(function (i, slot) {
+    var el = V.el[i]; if (el.readyState < 2) return;
+    gl.activeTexture(gl.TEXTURE0 + slot); gl.bindTexture(gl.TEXTURE_2D, GLS.t[slot]);
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el); } catch (e) {}
+  });
+  gl.uniform1f(U.mixv, top === under ? 1 : f);
+  gl.uniform4f(U.rect, FR.x, FR.y, FR.w, FR.h); gl.uniform4f(U.view, v.s, 0, v.ox, v.oy); gl.uniform2f(U.res, v.W, v.H);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (f >= 1 && under !== top) { V.el[under].pause(); V.fadeFrom = top; }
+  drawZzz(v);
   placeTicker(v);
   updateBubble();
 }
-var ZZ = null;
-function drawZzz(now, v) {
+function drawZzz(v) {
   var el = $("zzz");
   if (Z.state !== "sleep") { if (el.style.display !== "none") el.style.display = "none"; return; }
-  el.style.display = "block";
-  var x = (C.x + 150) * v.s + v.ox, y = (C.y - 140) * v.s + v.oy;
-  el.style.left = x / v.dpr + "px"; el.style.top = y / v.dpr + "px";
+  el.style.display = "block"; el.style.left = ((FR.x + FR.w * .82) * v.s + v.ox) / v.dpr + "px"; el.style.top = ((FR.y + FR.h * .12) * v.s + v.oy) / v.dpr + "px";
 }
-/* tap: on her nose = boop, on her head = a curious look */
+function startVideo() {
+  if (V.started) return; V.started = true;
+  V.el.forEach(function (el) { var p = el.play(); if (p && p.catch) p.catch(function () {}); el.pause(); });
+  jump("quiet", CLIPS.quiet[0]);
+}
+/* tap: on her nose = boop */
 function onStageTap(e) {
   nvUnlock();
   var v = Z.view; if (!v || BUSY || REC) return;
   var r = cv.getBoundingClientRect(), sx = ((e.clientX - r.left) * v.dpr - v.ox) / v.s, sy = ((e.clientY - r.top) * v.dpr - v.oy) / v.s;
-  var wx = (sx - C.x) / C.u - Z.turn.x * .045, wy = -(sy - C.y) / C.u;
-  if (Math.hypot(wx, wy + .2) < .32) { Z.boopAt = performance.now(); Z.nose.v += 8; Z.nod.v -= 40; Z.sq.v -= 1.2; say(BOOPS[Math.floor(Math.random() * BOOPS.length)]); }
-  else if (Math.hypot(wx, wy - .1) < 1.15) { Z.pose.tilt = (Math.random() < .5 ? -1 : 1) * .2; Z.pose.nod = -3; Z.poseAt = performance.now() + 1500; Z.brow = 1; }
+  var u = (sx - FR.x) / FR.w, w = (sy - FR.y) / FR.h;
+  if (Math.hypot(u - .5, w - .56) < .12) { beHappy(1400); setTimeout(function () { say(BOOPS[Math.floor(Math.random() * BOOPS.length)]); }, 700); }
 }
 
 /* ---------------- Bella's voice from the Dad-bot server (Kokoro on Dad's computer) ---------------- */
@@ -582,13 +451,14 @@ var left = 2;
   var im = new Image();
   im.onload = function () { IMGS[name] = im; if (--left) return;
     try { if (!gl) throw new Error("no webgl"); setupGL(); } catch (e) { console.error(e); document.body.insertAdjacentHTML("beforeend", "<p style='color:#fff;position:fixed;z-index:9;top:40%;width:100%;text-align:center'>This phone can't draw Zuzu (" + e.message + ").</p>"); }
-    requestAnimationFrame(frame); };
+    startVideo(); requestAnimationFrame(frame); };
   im.src = "zuzu/" + name + (name === "bg" ? ".jpg" : ".webp");
 });
 nvCheck();
 if (window.speechSynthesis) speechSynthesis.getVoices();
 $("start").addEventListener("click", function () {
-  $("start").hidden = true; nvUnlock(); Z.state = "idle"; setStatus("happy");
+  $("start").hidden = true; nvUnlock(); Z.state = "idle"; setStatus("happy"); beHappy(1500);
+  V.el.forEach(function (el) { el.muted = true; }); var pv = V.el[V.cur].play(); if (pv && pv.catch) pv.catch(function () {});
   if (NV.server !== true) phoneUnlock("Woof!");
   setTimeout(function () { say(GREET[Math.floor(Math.random() * GREET.length)]); }, NV.server === null ? 900 : 200);
 });
